@@ -61,6 +61,50 @@ def _build_alignment_transcript(lyrics_data, audio_duration):
     return segments
 
 
+def _load_lrc_text(path: Path) -> str:
+    """Return plain LRC text from either a classic .lrc file or an lrclib
+    JSON record (v0.1.42).
+
+    lrclib.net responses come in two shapes: a single JSON object with a
+    ``syncedLyrics`` field (the /api/get endpoint, or one element of a
+    search response), or a SEARCH response ARRAY of such records. In the
+    array case we pick the best record: only entries WITH synced lyrics,
+    preferring an exact artist+title match, then the longest duration.
+    Classic .lrc content passes through unchanged (also covers .txt).
+    """
+    raw = Path(path).read_text(encoding="utf-8", errors="replace")
+    stripped = raw.lstrip()
+    if not stripped.startswith(("{", "[")):
+        return raw  # classic LRC
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return raw  # not JSON after all — let the LRC regex have it
+    if isinstance(data, dict):
+        data = [data]
+    if not isinstance(data, list):
+        return raw
+    def _norm(s):
+        return " ".join(re.sub(r"[^a-z0-9']+", " ", str(s or "").lower()).split())
+
+    synced = [r for r in data if isinstance(r, dict) and r.get("syncedLyrics")]
+    if not synced:
+        return raw
+    # prefer an exact artist+title match against the FILE NAME (e.g. a saved
+    # "Artist - Title.json"); otherwise KEEP lrclib's own relevance order —
+    # the search endpoint returns its best match first, so do not re-rank.
+    if len(synced) > 1:
+        na = _norm(path.stem)
+        if na:
+            for r in synced:
+                if _norm(f"{r.get('artistName')} {r.get('trackName')}") == na:
+                    return r["syncedLyrics"]        # exact "Artist - Title.json"
+            for r in synced:
+                if na in _norm(f"{r.get('artistName')} {r.get('trackName')}"):
+                    return r["syncedLyrics"]        # containment (e.g. live cut)
+    return synced[0]["syncedLyrics"]
+
+
 def process_vocals(vocal_stem_path, lrc_path, out_dir):
     """
     Parses the LRC file, force-aligns words via WhisperX, extracts vocal pitches,
@@ -83,16 +127,16 @@ def process_vocals(vocal_stem_path, lrc_path, out_dir):
         click.echo(f"Parsing LRC lyrics from {lrc_path.name}...")
         lrc_pattern = re.compile(r'\[(\d+):(\d+\.\d+)\](.*)')
 
-        with open(lrc_path, 'r', encoding='utf-8') as f:
-            for line in f:
-                match = lrc_pattern.search(line)
-                if match:
-                    minutes = int(match.group(1))
-                    seconds = float(match.group(2))
-                    text = match.group(3).strip()
-                    if text:
-                        timestamp = (minutes * 60) + seconds
-                        lyrics_data.append({"time": timestamp, "text": text})
+        lrc_text = _load_lrc_text(lrc_path)
+        for line in lrc_text.splitlines():
+            match = lrc_pattern.search(line)
+            if match:
+                minutes = int(match.group(1))
+                seconds = float(match.group(2))
+                text = match.group(3).strip()
+                if text:
+                    timestamp = (minutes * 60) + seconds
+                    lyrics_data.append({"time": timestamp, "text": text})
 
         click.echo(f"Successfully parsed {len(lyrics_data)} lyric lines.")
     else:

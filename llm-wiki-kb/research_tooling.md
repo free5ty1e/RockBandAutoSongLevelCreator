@@ -57,10 +57,10 @@ a stale 120 BPM (this caused the v0.1.39 "chart truncated at 147 s" false
 alarm). Diffs are count-based and unaffected, but never hand-roll time math
 on these files without the global map.
 
-## 3. `tools/rb_song_matcher.py` — find new song sets (YouTube + LRC + tab)
+## 3. `tools/rb_song_matcher.py` + `tools/fetch_lrc.py` — find song sets, get LRCs
 
-Finds songs where official RB DLC, a matching-length YouTube upload, and a
-synced LRC all exist:
+The matcher finds songs where official RB DLC, a matching-length YouTube
+upload, and a synced LRC all exist; the fetcher downloads the LRC:
 
 ```
 # curated candidate list (artist/title JSON) — the usual way:
@@ -68,23 +68,35 @@ python tools/rb_song_matcher.py --list candidates.json --out report.json
 
 # or all 83 RB3 on-disc songs straight from their dta:
 python tools/rb_song_matcher.py --from-dta .tmp/rb3_songs.dta --limit 40
+
+# download a synced .lrc (writes a real LRC file; retries lrclib 503s):
+python tools/fetch_lrc.py --artist "Weezer" --title "Say It Ain't So" \
+    --duration 259 --out "input/rockbanddlc/Weezer - Say It Aint So/Weezer - Say It Aint So.lrc"
 ```
 
-Per candidate it gathers: **YouTube** durations via yt-dlp (`ytsearch`, median
-of top uploads = the canonical studio length; retries once — YouTube
-throttles rapid searches), **lrclib.net** synced-lyrics availability +
-duration (`https://lrclib.net/api/search?track_name=&artist_name=` — plain
-params, no key, set a User-Agent), **MusicBrainz** recording lengths (1
-req/s), and the local **`tabs/`** Guitar Pro collection (filename match).
-Results rank by duration agreement (`exact` ≤ 4 s). RB DLC uses the album
-master plus a short lead-in, so album/YT length ≈ chart length is the proxy;
-the CON's mogg gives the exact in-game length once the user drops the file.
+lrclib API notes (learned the hard way, v0.1.41→42): the site's song pages
+are a JS app (blank when opened directly — do not use as links); the SEARCH
+endpoint returns a JSON ARRAY (save it as `<Artist> - <Title>.json` — the
+pipeline accepts that directly since v0.1.42, see
+`autorb.audio.vocals._load_lrc_text`); `/api/get` requires ALL of
+artist_name+track_name+album_name+duration. Web UI accepts `.lrc`, `.txt`,
+and `.json` for lyrics.
+
+Matcher internals: per candidate it gathers **YouTube** durations via yt-dlp
+(`ytsearch`, median of top uploads = the canonical studio length; retries
+once — YouTube throttles rapid searches), **lrclib.net** synced-lyrics
+availability + duration, **MusicBrainz** recording lengths (1 req/s), and
+the local **`tabs/`** collection (filename match). Results rank by duration
+agreement (`exact` ≤ 4 s). RB DLC uses the album master plus a short
+lead-in, so album/YT length ≈ chart length is the proxy; the CON's mogg
+gives the exact in-game length once the file is in hand.
 
 Where to get RB song catalogs: `hmxmilohax/rock-band-3-deluxe` on GitHub —
-`_ark/songs/songs_dx.dta` (DX additions), `_ark/dx/song_updates/rb3_songs.dta`
-(the 83 RB3 on-disc songs with full name/artist/tracks metadata), and
-`official_additional_metadata.dta` (annotated game_origin ids for RB1/track
-packs). `songs_yarg.dta` there lists 2559 legacy Harmonix song ids.
+`_ark/songs/songs_dx.dta` (DX additions),
+`_ark/dx/song_updates/rb3_songs.dta` (the 83 RB3 on-disc songs with full
+name/artist/tracks metadata), and `official_additional_metadata.dta`
+(annotated game_origin ids for RB1/track packs). `songs_yarg.dta` there
+lists 2559 legacy Harmonix song ids.
 
 ## 4. `tools/guitar_tab_alignment/audit_gp_collection.py` — the tabs/ inventory
 

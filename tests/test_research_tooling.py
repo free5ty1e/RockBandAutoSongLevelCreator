@@ -45,11 +45,13 @@ def test_kb_documents_the_research_tooling():
 def test_dlc_song_sets_page_exists_and_is_listed():
     sets_page = (REPO / "llm-wiki-kb" / "dlc_song_sets.md").read_text()
     idx = (REPO / "llm-wiki-kb" / "index.md").read_text()
-    # every song row must carry a youtube link, an lrclib id, a working-form
-    # API link, and a page link — the song content itself never lives here
-    assert "youtube.com/watch" in sets_page
-    assert "lrclib.net/api/search?track_name=" in sets_page, \
-        "the get?id= form needs extra params; search-form API links are the contract"
-    for slug in ("weezer/say-it-aint-so", "foo-fighters/everlong"):
-        assert slug in sets_page, f"song-set page lost the {slug} LRC page link"
+    # the corrected LRC guidance (v0.1.42): fetch tool + working API forms,
+    # folder-staged Tier 1 with per-song lrclib ids — the SPA page links and
+    # the raw-search-array "download" links are gone
+    assert "tools/fetch_lrc.py" in sets_page
+    assert "lrclib.net/api/search?track_name=" in sets_page
+    assert "lrclib.net/weezer/say-it-aint-so" not in sets_page, \
+        "SPA song pages render blank — do not link them"
+    assert "36953128" in sets_page and "36976000" in sets_page  # pinned ids
+    assert "input/rockbanddlc" in sets_page
     assert "[[dlc_song_sets]]" in idx, "KB index must list dlc_song_sets"

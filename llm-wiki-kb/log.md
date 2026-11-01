@@ -6,6 +6,12 @@ date: 2026-08-07
 
 Append-only ledger of changes to this knowledge base. Newest first. Each entry records: timestamp, what was added, and why (the reasoning that future agents should not have to re-derive).
 
+## 2026-10-29 — v0.1.42: lrclib workflow fixed (fetch_lrc + JSON acceptance); Tier-1 reference folders staged
+
+**What:** The v0.1.41 song-set page's lrclib links were wrong in two ways (the user hit both): the "song page" links are a JS SPA that renders blank, and the search-API links return a JSON ARRAY (they saved them as .json files). Fixed: `tools/fetch_lrc.py` (downloads real .lrc files, exact-match + duration selection, 503 backoff), the pipeline accepts lrclib JSON as `--lyrics` (`_load_lrc_text`: JSON object/array → syncedLyrics, exact filename match → containment → API relevance order), web UI accepts .json, and `[[dlc_song_sets]]` rewritten with per-song reference folders: `input/rockbanddlc/<Artist> - <Title>/` holds the synced .lrc (downloaded for all 11 Tier-1 songs) + the GP tab; CON/mp3 slots remain for the user.
+
+**Lesson:** verify link targets RENDER/parse as claimed (a 200 status from an SPA route is not a working page); when an API returns an array, don't hand users the array URL as a "download" — wrap it in a tool that picks the right record and writes the format the pipeline actually consumes.
+
 ## 2026-10-29 — v0.1.41: [[dlc_song_sets]] — the curated ground-truth song list
 
 **What:** New page organizing the 25 verified song sets from the v0.1.40 matcher run into Tier 1 (11 songs with full-band tab + Δ ≤ 3 s: Say It Ain't So, Everlong, Du Hast, 20th Century Boy, Self Esteem, Cold as Ice, All The Small Things, Caught in a Mosh, Beast and the Harlot, Time Is Running Out, Fat Lip) and Tier 2, each with RB source label, YouTube link + duration, LRC duration + lrclib id + BOTH direct links (the lrclib.net song page AND the working API endpoint — note the API `get?id=` form needs extra params; `search?track_name=&artist_name=` is the reliable direct download), and the exact local tab path. Avoid-list documents the traps found during verification (Buddy Holly/Snow YT version mismatches, More Than a Feeling's live-compilation LRC, Lit has no synced LRC). Usage steps + copyright reminder included.
