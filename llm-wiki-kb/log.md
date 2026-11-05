@@ -6,6 +6,12 @@ date: 2026-08-07
 
 Append-only ledger of changes to this knowledge base. Newest first. Each entry records: timestamp, what was added, and why (the reasoning that future agents should not have to re-derive).
 
+## 2026-10-29 — v0.1.43: version-matching methodology (the user caught live/acoustic picks)
+
+**What:** `rb_song_matcher.py` now verifies YouTube uploads by CHANNEL identity (Topic = album masters from digital distribution; artist channel; VEVO) + title red-flags, not duration proximity; four LRCs were re-fetched at true album-master lengths (they had been pulled from live/session recordings); `[[dlc_song_sets]]` carries upload titles+channels, ✓/⚠ status flags, the methodology section, and the CON-mogg final gate.
+
+**Lesson:** duration is a WEAK version signal — live/acoustic/session cuts cluster near studio lengths. The reliable signals are WHO uploaded it (Topic/artist/VEVO channels) and what the TITLE admits; and the ground truth is the CON's mogg length, which every pick must ultimately agree with.
+
 ## 2026-10-29 — v0.1.42: lrclib workflow fixed (fetch_lrc + JSON acceptance); Tier-1 reference folders staged
 
 **What:** The v0.1.41 song-set page's lrclib links were wrong in two ways (the user hit both): the "song page" links are a JS SPA that renders blank, and the search-API links return a JSON ARRAY (they saved them as .json files). Fixed: `tools/fetch_lrc.py` (downloads real .lrc files, exact-match + duration selection, 503 backoff), the pipeline accepts lrclib JSON as `--lyrics` (`_load_lrc_text`: JSON object/array → syncedLyrics, exact filename match → containment → API relevance order), web UI accepts .json, and `[[dlc_song_sets]]` rewritten with per-song reference folders: `input/rockbanddlc/<Artist> - <Title>/` holds the synced .lrc (downloaded for all 11 Tier-1 songs) + the GP tab; CON/mp3 slots remain for the user.

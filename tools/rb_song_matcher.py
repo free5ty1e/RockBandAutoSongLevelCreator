@@ -84,45 +84,99 @@ def load_candidates(args) -> list[dict]:
 
 # ----------------------------------------------------------------- sources
 
-def youtube_durations(artist: str, title: str, n: int = 6) -> dict:
-    """Search YouTube via yt-dlp; return {urls_by_duration, median}."""
-    q = urllib.parse.quote(f"{artist} {title} audio")
-    try:
-        proc = subprocess.run(
-            ["yt-dlp", "--no-warnings", "--flat-playlist", "--no-download",
-             "--print", "%(duration)s|%(webpage_url)s|%(title)s",
-             f"ytsearch{n}:{q}"],
-            capture_output=True, text=True, timeout=90)
-    except (subprocess.TimeoutExpired, FileNotFoundError):
-        return {"median": None, "hits": [], "error": "yt-dlp failed/missing"}
-    hits = []
-    for line in proc.stdout.splitlines():
-        parts = line.split("|", 2)
-        if len(parts) != 3 or not parts[0].isdigit():
-            continue
-        hits.append({"duration": int(parts[0]), "url": parts[1], "title": parts[2]})
-    if not hits:
-        # YouTube throttles rapid flat searches — retry once after a pause
-        time.sleep(4)
+def _score_channel_title(artist, channel, title_yt) -> int:
+    """Studio-signal scoring for a YouTube hit (v0.1.43).
+
+    Channel signals (Topic = the artist's auto-generated official-audio
+    channel carrying the album masters; the artist's own name; VEVO/label
+    channels) earn bonuses; karaoke 'Topic' channels are heavily penalized;
+    title red-flag tokens (live/acoustic/session/...) are penalized."""
+    RED_FLAGS = ["live", "acoustic", "unplugged", "session", "cover",
+                 "karaoke", "remix", "instrumental", "tutorial", "lesson",
+                 "guitar center", "bbc", "concert", "budokan", "reaction",
+                 "mixing", "transcription", "backing track"]
+    cl, tl = channel.lower(), title_yt.lower()
+    s = 0
+    if "karaoke" in cl:
+        s -= 6  # "The Karaoke Channel - Topic" is not the artist's Topic
+    elif "topic" in cl:
+        s += 4
+    if artist.lower() in cl:
+        s += 3
+    if "vevo" in cl:
+        s += 3
+    for flag in RED_FLAGS:
+        if flag in tl:
+            s -= 4
+    return s
+
+
+def youtube_durations(artist: str, title: str, n: int = 8) -> dict:
+    """Search YouTube via yt-dlp; return the best STUDIO-master uploads.
+
+    v0.1.43 methodology (the v0.1.40 picks landed on acoustic/live/session
+    cuts that happened to have similar lengths — duration alone is NOT a
+    version check, and plain-phrase searches drown in covers/noise):
+
+    * The query targets the artist's own distribution channels:
+      "<artist> <title> topic" — Topic channels carry the exact ALBUM
+      MASTERS from digital distribution; the artist's official channel and
+      VEVO/label channels do too. A plain-phrase backup query runs when the
+      topic query finds nothing studio-flagged.
+    * Every hit's CHANNEL is scored: "topic" +4, the artist's own name +3,
+      "vevo" +3, other channels +0; every TITLE red-flag token (live,
+      acoustic, unplugged, session, cover, karaoke, remix, instrumental,
+      tutorial, lesson, "guitar center", bbc, concert, budokan) −4.
+    * The anchor is the best-scoring cluster's median duration (one live
+      upload must not skew the anchor). Duration proximity only breaks
+      ties. The report keeps the top 4 (title+channel+url) so a human can
+      swap if the CON's mogg length later disagrees.
+    """
+    RED_FLAGS = ["live", "acoustic", "unplugged", "session", "cover",
+                 "karaoke", "remix", "instrumental", "tutorial", "lesson",
+                 "guitar center", "bbc", "concert", "budokan", "reaction",
+                 "mixing", "transcription", "backing track"]
+
+    def score(channel: str, title_yt: str) -> int:
+        return _score_channel_title(artist, channel, title_yt)
+
+    def run(query: str) -> list[dict]:
         try:
             proc = subprocess.run(
                 ["yt-dlp", "--no-warnings", "--flat-playlist", "--no-download",
-                 "--print", "%(duration)s|%(webpage_url)s|%(title)s",
-                 f"ytsearch{n}:{q}"],
+                 "--print", "%(duration)s|%(webpage_url)s|%(title)s|%(channel)s",
+                 f"ytsearch{n}:{query}"],
                 capture_output=True, text=True, timeout=90)
-            for line in proc.stdout.splitlines():
-                parts = line.split("|", 2)
-                if len(parts) == 3 and parts[0].isdigit():
-                    hits.append({"duration": int(parts[0]), "url": parts[1],
-                                 "title": parts[2]})
         except (subprocess.TimeoutExpired, FileNotFoundError):
-            pass
+            return []
+        hits = []
+        for line in proc.stdout.splitlines():
+            parts = line.split("|", 3)
+            if len(parts) == 4 and parts[0].isdigit():
+                t, url, title_yt, channel = parts
+                hits.append({"duration": int(t), "url": url,
+                             "title": title_yt, "channel": channel,
+                             "score": score(channel, title_yt)})
+        return hits
+
+    hits = run(f"{artist} {title} topic")
+    if not any(h["score"] >= 3 for h in hits):  # nothing studio-flagged
+        time.sleep(4)
+        hits += run(f"{artist} {title}")
+    # dedupe by url, keep the best entry per url
+    by_url = {}
+    for h in hits:
+        if h["url"] not in by_url or h["score"] > by_url[h["url"]]["score"]:
+            by_url[h["url"]] = h
+    hits = list(by_url.values())
     if not hits:
-        return {"median": None, "hits": [], "error": (proc.stderr or "no results")[:120]}
-    med = statistics.median(h["duration"] for h in hits)
-    # keep the uploads closest to the median (the canonical studio version)
-    hits.sort(key=lambda h: abs(h["duration"] - med))
-    return {"median": int(med), "hits": hits[:3]}
+        return {"median": None, "hits": [], "error": "no results"}
+
+    best = max(h["score"] for h in hits)
+    pool = [h for h in hits if h["score"] >= best] or hits
+    med = int(statistics.median(h["duration"] for h in pool))
+    hits.sort(key=lambda h: (-h["score"], abs(h["duration"] - med)))
+    return {"median": med, "hits": hits[:4]}
 
 
 def lrclib_lookup(artist: str, title: str) -> dict:
