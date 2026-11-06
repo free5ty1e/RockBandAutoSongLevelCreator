@@ -280,6 +280,38 @@ def main(audio_file, artist, title, year, genre, lyrics, output_dir, skip_separa
     # separators contains guitar + keys + everything else.
     guitar_stem = stems.get("guitar") or stems["other"]
     keys_stem = stems.get("piano") or stems["other"]
+    # Reference-track hybrid (charting-accuracy Mode B): when a
+    # reference_track.json accompanies the audio (staged by the Tier-0
+    # reference workflow), the synced tab corrects guitar/bass lanes and
+    # recovers missed notes. Audio stays the backbone.
+    ref_json = Path(out_path) / "reference_tabs" / "reference_track.json"
+    if not ref_json.exists():
+        candidate = Path(audio_file).parent / "reference_track.json" if audio_file else None
+        if candidate and candidate.exists():
+            ref_json = candidate
+    sync_res = None
+    ref = None
+    if ref_json.exists():
+        try:
+            import json as _json
+            from autorb.reference import sync as ref_sync
+            ref = _json.loads(ref_json.read_text())
+            click.echo(f"  Reference track found: {ref_json.name} — syncing "
+                       f"tab to audio (hybrid Mode B)...")
+            stem_paths = {k: str(v) for k, v in stems.items()}
+            sync_res = ref_sync.sync_reference(
+                ref, stem_paths,
+                audio_bpm=(sum(dynamic_bpms) / len(dynamic_bpms)
+                           if dynamic_bpms else None),
+                audio_len=song_end)
+            (Path(out_path) / "reference_tabs").mkdir(exist_ok=True)
+            (Path(out_path) / "reference_tabs" / "sync.json").write_text(
+                _json.dumps(sync_res, indent=1))
+        except Exception as e:
+            click.echo(f"  Warning: reference-track sync failed ({e}) — "
+                       f"continuing audio-only.", err=True)
+            ref = None
+
     if "guitar" in stems:
         click.echo("  Transcribing guitar (from 'guitar' stem)...")
     else:
@@ -287,6 +319,18 @@ def main(audio_file, artist, title, year, genre, lyrics, output_dir, skip_separa
     try:
         guitar_expert = transcribe_guitar(guitar_stem, list(zip(beat_times, dynamic_bpms)), song_end,
                                           solo_charting=guitar_solo_charting)
+        if ref is not None:
+            gt = next((t for t in ref.get("tracks", [])
+                       if t["instrument"] == "guitar"), None)
+            gs = (sync_res or {}).get("guitar")
+            if gt and gs and gs.get("status") in ("ok", "weak"):
+                from autorb.reference import hybrid as ref_hybrid
+                new_notes, hstats = ref_hybrid.apply_hybrid_guitar(
+                    guitar_expert.notes, gt, gs, guitar_stem, "guitar")
+                guitar_expert.notes = new_notes
+                click.echo(f"    Hybrid guitar: {hstats['lane_corrected']} lanes "
+                           f"corrected, {hstats['recovered']} notes recovered "
+                           f"from the tab (sync conf {gs.get('confidence', 0):.0%}).")
         guitar_charts = create_all_difficulties(guitar_expert, "guitar")
         solo_regions = guitar_expert.metadata.get("solo_regions") or []
         guitar_solo_sections = list(guitar_expert.solo_sections)  # [(start_s, end_s), ...]
@@ -315,6 +359,18 @@ def main(audio_file, artist, title, year, genre, lyrics, output_dir, skip_separa
     click.echo("  Transcribing bass...")
     try:
         bass_expert = transcribe_bass(stems["bass"], list(zip(beat_times, dynamic_bpms)), song_end)
+        if ref is not None:
+            bt = next((t for t in ref.get("tracks", [])
+                       if t["instrument"] == "bass"), None)
+            bs = (sync_res or {}).get("bass")
+            if bt and bs and bs.get("status") in ("ok", "weak"):
+                from autorb.reference import hybrid as ref_hybrid
+                new_bnotes, bstats = ref_hybrid.apply_hybrid_guitar(
+                    bass_expert.notes, bt, bs, stems["bass"], "bass")
+                bass_expert.notes = new_bnotes
+                click.echo(f"    Hybrid bass: {bstats['lane_corrected']} lanes "
+                           f"corrected, {bstats['recovered']} notes recovered "
+                           f"from the tab (sync conf {bs.get('confidence', 0):.0%}).")
         bass_charts = create_all_difficulties(bass_expert, "bass")
         click.echo("  Bass transcription complete.")
     except Exception as e:
