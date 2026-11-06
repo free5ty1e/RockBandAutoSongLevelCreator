@@ -33,7 +33,7 @@ MAX_ART_BYTES = 20 * 1024 * 1024          # 20 MB
 MAX_LRC_BYTES = 1024 * 1024               # 1 MB
 
 AUDIO_EXTS = {".mp3", ".wav", ".flac", ".m4a", ".ogg", ".aac", ".wma"}
-LRC_EXTS = {".lrc", ".txt"}
+LRC_EXTS = {".lrc", ".txt", ".json"}  # .json = lrclib records (syncedLyrics)
 ART_EXTS = {".png", ".jpg", ".jpeg"}
 STEM_NAMES = {"drums", "bass", "other", "vocals", "guitar", "piano"}
 SEPARATORS = ["htdemucs_ft", "htdemucs", "htdemucs_6s", "spleeter:5stems"]
@@ -254,6 +254,8 @@ def build_cli_command(job: Job, repo_root: Path) -> list[str]:
         args.append("--freestyle-drums")
     if opts.get("guitar_solo_charting"):
         args.append("--guitar-solo-charting")
+    if opts.get("fetch_tabs"):
+        args.append("--fetch-tabs")
 
     return args
 

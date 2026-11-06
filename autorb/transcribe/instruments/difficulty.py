@@ -17,6 +17,8 @@ from enum import Enum
 
 import numpy as _np
 
+from collections import defaultdict
+
 
 class Difficulty(Enum):
     EXPERT = "expert"
@@ -112,13 +114,27 @@ def _snap(time: float, tempo_map, divisions: float = 2, tol: float = None) -> fl
 
 
 def _on_grid(time: float, tempo_map, divisions: float, tol: float = None) -> bool:
-    """True if ``time`` lies on the ``divisions``-per-beat (drift-correct) grid."""
+    """True if ``time`` lies within ``tol`` of the nearest
+    ``divisions``-per-beat (drift-correct) grid line.
+
+    v0.1.44 fix: the old implementation measured ``abs(time - _snap(time))``
+    with ``_snap``'s own tolerance — but ``_snap`` returns the time UNCHANGED
+    when no grid line is within tolerance, so the distance was 0 and the
+    check returned True for EVERY note (drum Hard/Medium/Easy kick thinning
+    never fired; Hard == Expert on every song). The nearest grid line is now
+    found unconditionally and the default tolerance is a tight 15 % of the
+    grid step (a note sitting half a step away from a line is off-grid by
+    definition — grid lines tile the axis, so a half-step tolerance is
+    always satisfied and means nothing)."""
     if not tempo_map:
         return True
-    snapped = _snap(time, tempo_map, divisions, tol)
+    grid = _beat_grid(tempo_map, divisions)
+    i = int(_np.clip(_np.searchsorted(grid, time), 0, len(grid) - 1))
+    cands = (grid[i - 1], grid[i]) if i > 0 else (grid[i],)
+    nearest = min(cands, key=lambda g: abs(g - time))
     if tol is None:
-        tol = _beat_dur(tempo_map, time) / divisions * 0.5
-    return abs(time - snapped) <= tol
+        tol = _beat_dur(tempo_map, time) / divisions * 0.15
+    return abs(time - nearest) <= tol
 
 
 def _build_events(notes, tol: float = 0.012):
@@ -399,13 +415,13 @@ def _reduce_drums(notes, tempo_map, difficulty, fills):
                 L.discard(0)            # no kicks during fills
             if 3 in L and 4 in L:
                 L.discard(3)            # crash+ride -> keep the single crash
-            # Thin kicks and snare accents to the quarter-note grid (RBN: "thin
-            # kicks to roughly halfway between Medium and Expert" and "remove
-            # about half of the snare accents" — off-beat 8th hits are the
-            # expert-level accents; the groove's downbeats/backbeats survive).
-            if 0 in L and not _on_grid(t, tempo_map, 1):
+            # Thin kicks and snare accents to the EIGHTH-note grid (official
+            # charts keep ~74 % of Expert kicks on Hard — quarters-only thinned
+            # to ~40 %, far too hard; 16th-note offbeats are the expert-level
+            # accents and those are what Hard drops).
+            if 0 in L and not _on_grid(t, tempo_map, 2):
                 L.discard(0)
-            if 1 in L and not _on_grid(t, tempo_map, 1):
+            if 1 in L and not _on_grid(t, tempo_map, 2):
                 L.discard(1)
 
         elif difficulty == Difficulty.MEDIUM:
@@ -429,20 +445,57 @@ def _reduce_drums(notes, tempo_map, difficulty, fills):
             L = _kick_ceiling(bpm, t, L)
 
         elif difficulty == Difficulty.EASY:
-            # Easy = the basic rock beat: kick + snare only (no hats/toms/
-            # cymbals). This is the canonical "never more than 2 limbs, no hand
-            # gems paired with kicks" Easy kit (the documented lane-consistency
-            # exception — Easy legitimately uses fewer pads).
-            L = L & {0, 1}
+            # Easy (official-chart-derived, v0.1.44): the time-keeping hand
+            # lanes (snare/hi-hat/ride/crash) are KEPT — the official RB charts
+            # keep hats/cymbals on Easy (Inside Out official Easy: 471 gems of
+            # which only 14 % are kicks) — but KICKS are thinned hard, to
+            # roughly one per measure (the official cascade is ~20 % of the
+            # Expert kick count; our v0.1.43 Easy kept 56 % of Expert kicks
+            # and 49 % of Easy gems were kicks — the "ridiculous bass drum
+            # kicks" playtest complaint). Kick and snare still never land
+            # together, and no 3-limb hits.
             if 0 in L and 1 in L:
                 L.discard(0)            # kick and snare alternate, never both
-            if not _on_grid(t, tempo_map, 1):
-                L.clear()               # hits spaced >= 1/8 (quarter grid)
-            L = _kick_ceiling(bpm, t, L)
+            if len(L) >= 3 and 0 in L:
+                L.discard(0)            # no 3-limb hits
+            if not _on_grid(t, tempo_map, 2):
+                L.clear()               # hits on the 1/8 grid (official Easy
+                                        # keeps 8th-hand hits on fast songs;
+                                        # the quarter-grid rule charted punk
+                                        # Easy at half the official density)
+            if L:
+                out_map.setdefault(t, set()).update(L)
+            continue
 
         if not L:
             continue
         out_map.setdefault(t, set()).update(L)
+
+    # Easy post-pass: thin kicks to ~one per measure (official cascade ≈ 20 %
+    # of the Expert kick count). Keep, for each measure boundary, the kick
+    # nearest the boundary; enforce a 1-beat minimum gap.
+    if difficulty == Difficulty.EASY:
+        kick_ts = sorted(t for t, lanes in out_map.items() if 0 in lanes)
+        if kick_ts:
+            keep = set()
+            last_kept = None
+            measures = sorted({int(t // _measure_dur(tempo_map, t)) for t in kick_ts})
+            by_measure = defaultdict(list)
+            for t in kick_ts:
+                by_measure[int(t // _measure_dur(tempo_map, t))].append(t)
+            for m in measures:
+                cands = by_measure[m]
+                boundary = m * _measure_dur(tempo_map, cands[0])
+                best = min(cands, key=lambda tt: abs(tt - boundary))
+                if last_kept is not None and best - last_kept < _beat_dur(tempo_map, best):
+                    continue  # min gap: 1 beat between Easy kicks
+                keep.add(best)
+                last_kept = best
+            for t in kick_ts:
+                if t not in keep:
+                    out_map[t].discard(0)
+                    if not out_map[t]:
+                        del out_map[t]
 
     out = []
     for t in sorted(out_map):
