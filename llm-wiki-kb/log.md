@@ -6,6 +6,14 @@ date: 2026-08-07
 
 Append-only ledger of changes to this knowledge base. Newest first. Each entry records: timestamp, what was added, and why (the reasoning that future agents should not have to re-derive).
 
+## 2026-10-29 — v0.1.44: the closed loop iterates — _on_grid inversion bug fixed, Easy drums rebuilt to official patterns
+
+**What:** The 9-song corpus is live (CONs + mp3s from the user; official charts extracted; `dlc_align_loop.py` offset-scan alignment + `rereduce_compare.py` fast re-reduction). Root-caused and fixed the playtest complaints: (1) `_on_grid` was inverted (measured `abs(time - _snap(time))` where `_snap` returns its input unchanged when off-grid → every note "on grid" → drum kick thinning NEVER fired, Hard == Expert everywhere); (2) Easy drums now follow the OFFICIAL pattern (keep hats/cymbals, kicks thinned to ~1/measure ≈ 20 % of Expert) instead of the fabricated "kick+snare only" rule; (3) Hard kicks thin to 1/8 (official keeps ~74 %); (4) fretted Easy reduces again. Vocal timing exonerated: median −25…+20 ms vs official across 8 songs — desync complaints were wrong-master mp3s (the offset scan detects edits). Version gate: Du Hast + T. Rex mp3s are short edits; Muse is not RB (removed).
+
+**Numbers (drums, post-fix):** Expert F1 0.77–0.97 across 9 songs; Easy F1 0.47–0.86. Guitar Expert recall 0.13–0.73 at precision 0.65–0.99 — the transcription misses notes; the GP-tab lane work attacks this. Data: `.tmp/reduced_align.json`.
+
+**Lesson:** an always-true predicate is silent — the drum cascade LOOKED implemented but never fired; only measuring against official charts exposed it. Test predicates with both an on-grid AND an off-grid input (the synthetic-fixture tests used charts that were already on-grid, so the bug survived them).
+
 ## 2026-10-29 — v0.1.43: version-matching methodology (the user caught live/acoustic picks)
 
 **What:** `rb_song_matcher.py` now verifies YouTube uploads by CHANNEL identity (Topic = album masters from digital distribution; artist channel; VEVO) + title red-flags, not duration proximity; four LRCs were re-fetched at true album-master lengths (they had been pulled from live/session recordings); `[[dlc_song_sets]]` carries upload titles+channels, ✓/⚠ status flags, the methodology section, and the CON-mogg final gate.

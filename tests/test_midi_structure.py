@@ -230,10 +230,12 @@ def test_drum_difficulties_are_distinct_and_decreasing():
     rules. With a chart that uses all 5 lanes (kick/snare/hat/tom/cymbal) on an
     8th-note grid:
       - Hard keeps all lanes (cymbals included; just single-color crashes + no
-        kicks inside fills).
+        kicks inside fills) and thins 16th offbeats (v0.1.44: the grid check
+        actually works now).
       - Medium drops kicks/snares that fall *between* time-keeping hats (so a
         lone kick/snare hit is removed, leaving hat/tom/crash).
-      - Easy is the basic rock beat: kick + snare only.
+      - Easy keeps the hand time-keeping lanes but thins kicks to ~one per
+        measure (official-chart-derived, v0.1.44).
     """
     from autorb.transcribe.instruments.difficulty import (
         ChartNote,
@@ -260,7 +262,14 @@ def test_drum_difficulties_are_distinct_and_decreasing():
                 time=t, lane=l, length=0.0,
                 difficulty_pitch=36 + l, velocity=100,
             ))
-    expert = InstrumentChart(notes=notes, tempo_map=[(0, 120)], overdrive_phrases=[(1.0, 2.0)])
+    expert = InstrumentChart(
+        notes=notes,
+        # a REAL per-beat map (one entry per beat, 120 BPM): the grid
+        # functions derive subdivisions from consecutive beat times, and a
+        # single-entry map only yields one grid line (the old broken
+        # _on_grid returned True for everything, masking this)
+        tempo_map=[(i * 0.5, 120.0) for i in range(21)],
+        overdrive_phrases=[(1.0, 2.0)])
     diffs = create_all_difficulties(expert, "drums")
 
     counts = {d: len(diffs[d].notes) for d in diffs}
@@ -273,9 +282,16 @@ def test_drum_difficulties_are_distinct_and_decreasing():
     assert counts[Difficulty.EXPERT] > counts[Difficulty.EASY], (
         f"drum Easy not simpler than Expert: {counts}"
     )
-    # Easy is the basic rock beat: kick + snare only.
-    easy_lanes = {n.lane for n in diffs[Difficulty.EASY].notes}
-    assert easy_lanes <= {0, 1}, f"easy not basic kick/snare beat: {easy_lanes}"
+    # Easy (official-chart-derived, v0.1.44): keeps the hand time-keeping lanes
+    # (snare/hat/ride/crash — the official charts keep hats/cymbals on Easy)
+    # but KICKS are thinned to ~one per measure: the kick share of Easy gems
+    # must be small (official Inside Out Easy: 14 %; our v0.1.43 bug shipped
+    # 49 % — the "ridiculous bass drum kicks" playtest complaint).
+    easy_notes = diffs[Difficulty.EASY].notes
+    easy_kicks = [n for n in easy_notes if n.lane == 0]
+    assert len(easy_notes) == 0 or \
+        len(easy_kicks) / len(easy_notes) <= 0.20, (
+        f"Easy drums too kick-heavy: {len(easy_kicks)}/{len(easy_notes)}")
     # Each difficulty is non-empty.
     for d in (Difficulty.HARD, Difficulty.MEDIUM, Difficulty.EASY):
         assert counts[d] > 0, f"{d} is empty"
@@ -337,7 +353,8 @@ def test_fretted_difficulty_chord_and_grid_rules():
         (1.5, [2, 4]),       # Red/Orange -> forbidden on Medium
         (1.75, [1]),
     ]
-    chart = InstrumentChart(notes=_chord_events_to_notes(events), tempo_map=[(0, 120)])
+    chart = InstrumentChart(notes=_chord_events_to_notes(events),
+                            tempo_map=[(i * 0.5, 120.0) for i in range(6)])
     diffs = create_all_difficulties(chart, "guitar")
 
     def lane_sets(notes):
