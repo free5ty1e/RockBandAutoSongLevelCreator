@@ -29,6 +29,7 @@ Pure python; consumes the JSON reference + sync block from
 from __future__ import annotations
 
 from collections import defaultdict
+import bisect
 
 import numpy as np
 
