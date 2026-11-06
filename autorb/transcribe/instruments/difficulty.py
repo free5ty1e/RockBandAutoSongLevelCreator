@@ -425,10 +425,16 @@ def _reduce_drums(notes, tempo_map, difficulty, fills):
                 L.discard(1)
 
         elif difficulty == Difficulty.MEDIUM:
+            # Official charts (v0.1.45 measurement): Medium is a pure subset
+            # of Expert that thins kicks AND snares brutally (Everlong keeps
+            # ~30 % of Expert snares) — the hat-coincidence window must be
+            # TIGHT (a half-beat window lets everything snap through and
+            # shipped Medium at 80 % of Expert vs the official ~60 %).
             has_tk = (2 in L) or (3 in L)
-            if (0 in L or 1 in L) and not has_tk:
+            if (0 in L or 1 in L):
                 nt = _nearest_tk(t)
-                if nt is not None and abs(nt - t) <= snap_tol:
+                tight = _beat_dur(tempo_map, t) * 0.15
+                if nt is not None and abs(nt - t) <= tight:
                     t = nt              # re-align kick/snare to the hat gem
                     has_tk = True
                 else:

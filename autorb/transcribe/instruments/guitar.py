@@ -14,6 +14,7 @@ Difficulty reduction (Hard / Medium / Easy) is handled downstream in
 
 from pathlib import Path
 import numpy as np
+from collections import Counter
 from scipy.signal import butter, sosfiltfilt
 
 # Basic Pitch is VENDORED as autorb.pitch (ONNX Runtime only — no
@@ -70,7 +71,9 @@ MIN_STRUM_GAP = 0.06
 #: Onset-strength delta for the strum backbone (calibrated on Open Road Song:
 #: 0.08 yields ~698 strums, matching the human-audible count; see
 #: tools/guitar_tab_alignment/audio_ground_truth.py).
-STRUM_BACKBONE_DELTA = 0.08
+STRUM_BACKBONE_DELTA = 0.05  # paired with the windowed normalization in
+                             # _strum_backbone (v0.1.45): 0.08 pre-normalization
+                             # halved detections after the librosa 0.11 upgrade
 #: Hop for the strum backbone onset envelope.
 _STRUM_HOP = 256
 
@@ -82,12 +85,28 @@ def _strum_backbone(y: np.ndarray, sr: int) -> np.ndarray:
     onsets (which over-detect by splitting chord tones into separate onsets)
     and reliably matches the human-audible strum rhythm (~698 strums on Open
     Road Song vs Basic Pitch's ~1814 onsets and a 695-900 strum chart).
+
+    v0.1.45: the onset envelope is normalized per 30 s window (to its local
+    95th percentile) before the fixed-delta detection — the same fix the
+    drum path got in v0.1.3. Without it, a fixed delta silently depends on
+    the envelope's absolute scale, which changed with the librosa 0.10→0.11
+    upgrade and halved the detections (ORS: 391 strums vs the 698 the
+    chart was validated against; the validation gate caught it as a
+    coverage regression 0.97 → 0.695).
     """
     import librosa
     oenv = librosa.onset.onset_strength(y=y, sr=sr, hop_length=_STRUM_HOP)
+    # windowed local normalization: each 30 s window scaled to its own p95
+    win = int(30.0 * sr / _STRUM_HOP)
+    norm = np.empty_like(oenv)
+    for start in range(0, len(oenv), win):
+        chunk = oenv[start:start + win]
+        p95 = np.percentile(chunk, 95) if len(chunk) else 0.0
+        scale = p95 if p95 > 1e-6 else 1.0
+        norm[start:start + win] = chunk / scale
     times = librosa.times_like(oenv, sr=sr, hop_length=_STRUM_HOP)
     onsets = librosa.onset.onset_detect(
-        onset_envelope=oenv, sr=sr, hop_length=_STRUM_HOP,
+        onset_envelope=norm, sr=sr, hop_length=_STRUM_HOP,
         delta=STRUM_BACKBONE_DELTA, backtrack=True,
     )
     all_att = sorted(float(t) for t in times[onsets])
@@ -487,12 +506,29 @@ def _transcribe_guitar_rhythm(
     for r in _lvl:
         if not _levels or r - _levels[-1] > 1.0:
             _levels.append(float(r))
-    # Cap at 5 levels (5 lanes); if more, merge by k-means-free even binning.
+    # Cap at 5 levels (5 lanes) by POPULATION: when the root detector yields
+    # more levels than lanes (environment-dependent noise creates sparse
+    # phantom levels — measured on ORS: a 2 % population level between two
+    # 28 %/26 % levels), merge the LEAST-populous level into its nearest
+    # populous neighbor until 5 remain. The old quantile binning assigned
+    # lanes to noisy levels by position, so two REAL adjacent levels could
+    # share a lane and consecutive strums on different roots landed on the
+    # same gem — the pitch-direction validator read 57-66 % violations.
     if len(_levels) > 5:
-        # keep the 5 most-population-dense levels? Simpler: evenly spaced
-        # quantiles of the observed roots.
-        _levels = [float(v) for v in np.quantile(_valid_roots, [0.1, 0.3, 0.5, 0.7, 0.9])]
-        _levels = sorted(set(_levels))
+        _pop = Counter()
+        for r in _valid_roots:
+            li = int(np.argmin(np.abs(np.array(_levels) - r)))
+            _pop[li] += 1
+        while len(_levels) > 5:
+            li = min(range(len(_levels)), key=lambda i: _pop.get(i, 0))
+            merge_to = (li - 1) if li > 0 and (
+                li == len(_levels) - 1 or
+                (_levels[li] - _levels[li - 1]) < (_levels[li + 1] - _levels[li])
+            ) else (li + 1)
+            _pop[merge_to] += _pop.get(li, 0)
+            _levels = [v for i, v in enumerate(_levels) if i != li]
+            _pop = Counter({(i if i < li else i - 1): c
+                            for i, c in _pop.items() if i != li})
     _levels = np.array(_levels)
 
     def _root_to_lane(root_midi: float) -> int:
