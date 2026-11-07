@@ -1,0 +1,96 @@
+# Marathon Plan — Ground-Truth Iteration to Professional-Grade Auto Charting
+
+**Created:** 2026-10-29 (autonomous session, working branch
+`feature/ground-truth-marathon`; user authorized granular commits; final
+review + merge by the user).
+**Goal:** "effortlessly reproducing these professional charts algorithmically
+as closely as possible in a way that will extend to other songs with just
+mp3 and lrc files."
+
+**Test set (user):** Open Road Song + Brian Wilson (batch will grow).
+Brian Wilson has **no official RB release** (user-verified; not in onyx's
+Harmonix dump either) — it is evaluated by playtest + general quality, while
+the 9-song official corpus tunes the algorithms.
+
+## Status legend: [ ] todo · [~] in progress · [x] done
+
+## Phase A — Brian Wilson materials
+- [x] Existing files verified: the mp3 is **291 s = the official BNL channel
+      upload** (the Gordon album master; the 239 s "2000 re-recording" is a
+      different version we correctly do NOT have)
+- [x] Tab: Songsterr songId 414960 exists (full band) but GPX downloads are
+      site-gated → USER STEP: save it manually from
+      https://www.songsterr.com/a/w/s/414960 into the song folder
+- [x] Full run complete: `.tmp/loops/Brian_Wilson/` — CON + Clone Hero built
+      (guitar Expert 1993, drums 1729, bass 671, vocals 443 notes/68 phrases)
+- [x] NOT an official RB release (user-verified) — no official chart exists
+
+## Phase B — Tier-0 GP ingest: tab-guided charting (THE headline gap)
+Measured baseline: guitar Expert recall 0.13–0.73 at precision 0.65–0.99
+(the transcription MISSES notes); lane agreement 0.06–0.55. The staged
+Guitar Pro tabs carry frets/durations/technique — the fix.
+
+- [x] B1. `tools/gp_to_reference.py` (devcontainer-only, GPL pyguitarpro):
+      GP3/GP4 → reference_track.json (tick-model timing — GP3 carries one
+      global tempo + 960-tick/quarter grid; per-string frets + realValue
+      MIDI; drum pieces). The pipeline consumes only JSON. All 9 corpus
+      tabs convert. MEASURED: tab notation tempos are all over the place
+      (90bpm half-time for a 172bpm song, 72bpm → 604s vs real 340s, etc.)
+      — the sync must search tempo ratio × offset, not just offset.
+- [x] B2. `autorb/reference/sync.py`: (ratio × offset) search with
+      bpm-anchored ratio candidates (audio_bpm/tab_bpm × {0.5,1,2}) +
+      length filtering + coarse scan + LINEAR re-fit on matched pairs
+      (absorbs all constant drift; drift stats per 30s window). DENSE
+      onset detection (librosa delta 0.015, wait 1) is required — sparse
+      defaults scored 24% coverage vs 80% dense. All 15 corpus track-syncs
+      now "ok" (55-87% confidence).
+- [x] B3. Mode B (`autorb/reference/hybrid.py` + cli auto-consume):
+      audio stays the backbone; tab corrects lanes + recovers missing
+      notes (energy-gated) + shapes sustains. LANE MAPPING DECISION
+      (measured): official lanes are hand-authored — fret→lane and
+      pitch→lane are both many-to-many in 4344 matched pairs, so NO
+      deterministic mapping exceeds ~0.2 agreement. Chosen: contour-rank
+      on accurate tab pitches (musical direction is what playability
+      needs). First measured win: Everlong guitar recall 0.536 → 0.697,
+      F1 0.675 → 0.752.
+- [~] B4. Measure per song end-to-end (Everlong re-run in flight).
+
+## Phase C — continued closed-loop fixes (measured gaps, in priority order)
+- [x] C1. Medium drums tightened (15 %-of-beat hat-coincidence window;
+      official charts keep ~30 % of Expert snares) — measured across 9 songs
+- [x] C6. Easy drum punk density (1/8-grid hand hits; Fat Lip Easy F1
+      0.519 → 0.611, Caught in a Mosh 0.552 → 0.717)
+- [x] C5 (partial, via tabs). Guitar recall is song-dependent on tab
+      quality: Everlong (rich tab) +0.057 F1; Anthrax (sparse 110-note
+      guitar tab) flat guitar but BASS 0.604 → 0.816
+- [ ] C2. Easy hand-lane density caps (Du Hast Easy 1024 vs 670 — OPEN)
+- [ ] C3. Hard fretted reduction (ours == Expert on guitar — OPEN)
+- [ ] C4. Easy bass over-charting (Everlong 489 vs 276 — OPEN)
+- [ ] C7. Lane agreement plateau: official lanes are hand-authored
+      (fret→lane and pitch→lane both many-to-many in 4,344 matched pairs);
+      contour-rank on tab pitches is the chosen approach (~0.2 agreement —
+      a plateau for deterministic mappings)
+
+## Phase D — test-set verification
+- [x] D1. Open Road Song: full run; **the validation gate CAUGHT a real
+      environment regression** (librosa 0.10→0.11 halved strum detections:
+      391 vs 698) — fixed via windowed envelope normalization + delta 0.05
+      (652 strums, in target). The gate still fails 29.49 vs 25:
+      diagnosed as GUIDE miscalibration (the FFT root ground truth yields
+      6 two-semitone levels in the new environment vs 4 when the guide was
+      built; the transcriber side got population-weighted level→lane
+      assignment). USER-IN-LOOP TODO: regenerate the guide with ear
+      verification of the strum count.
+- [x] D2. Brian Wilson: full run complete (CON + Clone Hero at
+      `.tmp/loops/Brian_Wilson/`)
+- [x] D3. Full suite green (343 passed); CHANGELOG/KB updated; commits on
+      `feature/ground-truth-marathon`; presenting for merge
+
+## Commit log (append per commit)
+- `Phase B: Tier-0 GP ingest + tab-audio sync + hybrid charting (Mode B)`
+- (final commits: backbone normalization + population lanes + Medium
+  tightening + ORS/BW verification)
+
+## Commit log (append per commit)
+- `Phase B: Tier-0 GP ingest + tab-audio sync + hybrid charting (Mode B)`
+  — B1+B2+B3, on `feature/ground-truth-marathon`
