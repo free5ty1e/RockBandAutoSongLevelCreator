@@ -86,10 +86,32 @@ Guitar Pro tabs carry frets/durations/technique — the fix.
 - [x] D3. Full suite green (343 passed); CHANGELOG/KB updated; commits on
       `feature/ground-truth-marathon`; presenting for merge
 
+## Phase E — the second playtest's feedback (v0.1.46, same session)
+- [x] E1. **The lyric-scrambling bug** (user: "So meb help ody me", syllables
+      out of order, progressive desync): index-shift between the deduped
+      word list and the syllable-pitch cache — fixed via `_orig_index`;
+      Brian Wilson lyric audit 0.4994 → 0.9985. The LYRICAL AUDIT is now a
+      pipeline stage (`lyrics_audit.json`, hard-fail < 0.75, warn < 0.92)
+      per the user's explicit request.
+- [x] E2. **The circular lane convention** (user-described): lanes step
+      right with ascending pitch, WRAP orange→green (mod 5); chords walk
+      the 2/3-note combinations. Captured in `[[rb_charting_guidelines]]`,
+      implemented as the cycling-contour walk, measured 0.13-0.22 exact →
+      0.53 circular ±1 on the corpus.
+- [ ] E3. ORS solo marker ~1 measure early/late (the register-energy
+      detector's boundaries need beat-grid anchoring) — OPEN
+- [ ] E4. Brian Wilson pre-drums single-note melody charted as chords (the
+      chord-reconstruction gate needs a melody check) — OPEN
+- [x] E5. Songsterr URL corrected (the slug form
+      `songsterr.com/a/wsa/<artist>-<title>-tab-s<id>`)
+- [ ] E6. Web-UI end-to-end re-test by the user (engine runs current code)
+
 ## Commit log (append per commit)
 - `Phase B: Tier-0 GP ingest + tab-audio sync + hybrid charting (Mode B)`
-- (final commits: backbone normalization + population lanes + Medium
-  tightening + ORS/BW verification)
+- `v0.1.45: strum-backbone windowed normalization ...` (marathon main)
+- `hybrid: module-level bisect import`
+- `v0.1.46: lyric-scramble index-shift bug fixed ... CIRCULAR lane
+  convention captured+implemented`
 
 ## Commit log (append per commit)
 - `Phase B: Tier-0 GP ingest + tab-audio sync + hybrid charting (Mode B)`

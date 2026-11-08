@@ -357,7 +357,13 @@ def pyphen_syllables(word: str, word_start: float, word_end: float) -> List[Syll
         return [Syllable(text=word, start=word_start, end=word_end, source="pyphen")]
     
     dic = pyphen.Pyphen(lang='en_GB')
-    positions = dic.positions(word)
+    # pyphen's hyphenation PATTERNS are lowercase — calling positions() with a
+    # capitalized word shifts the returned positions (measured: "Somebody" →
+    # positions [2, 5] = "So|meb|ody" instead of [4, 7] = "some|bod|y"; the
+    # Brian Wilson playtest displayed the debris as "So meb help ody me").
+    # Compute on the lowercased word, then restore each piece's original case.
+    lower = word.lower()
+    positions = dic.positions(lower)
     
     # Build syllable texts from hyphenation positions (or whole word if no split)
     if not positions:
@@ -366,9 +372,18 @@ def pyphen_syllables(word: str, word_start: float, word_end: float) -> List[Syll
         syllables_text = []
         last = 0
         for pos in positions:
-            syllables_text.append(word[last:pos])
+            piece = lower[last:pos]
+            # restore the original word's casing at the same character offsets
+            piece = "".join(word[last + k] if last + k < len(word) and
+                            word[last + k].isupper() else ch
+                            for k, ch in enumerate(piece))
+            syllables_text.append(piece)
             last = pos
-        syllables_text.append(word[last:])
+        tail = lower[last:]
+        tail = "".join(word[last + k] if last + k < len(word) and
+                       word[last + k].isupper() else ch
+                       for k, ch in enumerate(tail))
+        syllables_text.append(tail)
     
     # Target syllable count from CMUdict (if available), else use pyphen's count
     target_count = _get_cmudict_syllable_count(word) or len(syllables_text)
