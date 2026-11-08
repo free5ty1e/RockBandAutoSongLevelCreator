@@ -76,7 +76,7 @@ def note_level(off_data: dict, our_data: dict, offset: float,
             off_g = sorted(otr["_gem_times"])
             our_g = sorted((t + offset, lane) for t, lane in mtr["_gem_times"])
             j = 0
-            matched = lane_ok = 0
+            matched = lane_ok = circ_ok = 0
             for t, lane in off_g:
                 while j < len(our_g) and our_g[j][0] < t - tol:
                     j += 1
@@ -84,6 +84,9 @@ def note_level(off_data: dict, our_data: dict, offset: float,
                     matched += 1
                     if our_g[j][1] == lane:
                         lane_ok += 1
+                    d = abs(our_g[j][1] - lane) % 5
+                    if min(d, 5 - d) <= 1:
+                        circ_ok += 1
                     j += 1
             prec = matched / len(our_g) if our_g else 0.0
             rec = matched / len(off_g) if off_g else 0.0
@@ -93,6 +96,7 @@ def note_level(off_data: dict, our_data: dict, offset: float,
                 "recall": round(rec, 3), "precision": round(prec, 3),
                 "f1": round(2 * prec * rec / (prec + rec), 3) if prec + rec else 0.0,
                 "lane_agreement": round(lane_ok / matched, 3) if matched else 0.0,
+                "lane_agreement_circular": round(circ_ok / matched, 3) if matched else 0.0,
             }
         out[inst] = row
     return out

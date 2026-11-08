@@ -565,12 +565,31 @@ def generate_vocal_midi(synced_json_path: str | Path, output_dir: Path, song_id:
     except Exception:
         pass
 
+    # Word windows: each word's syllable segments are clipped to
+    # [word.start, next_word.start]. Without this, a word's LAST syllable
+    # segments (pitch-change times from Basic Pitch) can start AFTER the next
+    # word's onset-snapped start — the note_items time-sort then interleaves
+    # the two words' syllable pieces on the lyric bar ("Bri Wi lson an" for
+    # "Brian Wilson"; the Brian Wilson playtest's "out of order" lyrics).
+    word_windows = []
+    for i, w in enumerate(items):
+        w_start = w.get("start")
+        w_end = w.get("end")
+        if w_start is None:
+            w_start = w.get("time", 0.0)
+        if w_end is None:
+            w_end = w_start + 0.3
+        nxt = items[i + 1].get("start") if i + 1 < len(items) else None
+        if nxt is None:
+            nxt = w.get("end", w_start + 0.5)
+        word_windows.append((float(w_start), float(max(nxt, w_start + 0.05))))
+
     # Flatten all syllables with their note segments into a single timeline.
     # Each item (word) now has a "syllables" list, each syllable has "note_segments".
     # We build a flat list of (start_sec, end_sec, pitch, lyric, is_phrase_start)
     # where each note_segment becomes one MIDI note.
     note_items = []
-    for word in items:
+    for wi, word in enumerate(items):
         syllables = word.get("syllables", [])
         if not syllables:
             # Backward compat: word has no syllables, use its pitch directly
@@ -588,6 +607,7 @@ def generate_vocal_midi(synced_json_path: str | Path, output_dir: Path, song_id:
             # ``word.start`` while later segments keep their own pitch-change
             # times.
             word_start = word.get("start")
+            w_idx = wi  # index in items (enumerated below)
             for syl_idx, syl in enumerate(syllables):
                 segs = syl.get("note_segments", [])
                 syl_text = syl.get("text", "la")
@@ -621,6 +641,12 @@ def generate_vocal_midi(synced_json_path: str | Path, output_dir: Path, song_id:
                     sub_syllables = split_syllable_for_display(syl_text, len(contiguous_segs))
                     
                     for j, (start_sec, end_sec, pitch) in enumerate(contiguous_segs):
+                        # Clip to the word window (see word_windows above): a
+                        # segment starting past the next word's onset snaps
+                        # the lyric-bar order into the next word's pieces.
+                        lo, hi = word_windows[w_idx] if w_idx < len(word_windows) else (0.0, 1e9)
+                        start_sec = min(max(start_sec, lo), hi)
+                        end_sec = min(max(end_sec, lo + 0.02), hi)
                         # Assign each segment its sub-syllable for Rock Band display
                         if sub_syllables:
                             lyric = sub_syllables.pop(0)

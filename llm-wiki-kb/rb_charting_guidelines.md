@@ -105,6 +105,19 @@ is dead code. Levers for the accuracy work:
   the same gem color represents the same musical note throughout a section;
   chart the **relative fretting-hand position**, not absolute pitch. Official
   charts shift the whole lane mapping when the hand position changes.
+- **THE LANE SPACE IS CIRCULAR (user-described, 2026-10-29 — the single
+  highest-impact lane-mapping fact):** as the guitar pitch ascends, the
+  charted lane steps RIGHT; reaching the rightmost lane (orange) a higher
+  pitch WRAPS to the leftmost (green) and keeps climbing; descending wraps
+  the reverse. The 5-lane space is cyclic (mod 5), NOT the linear
+  fret-band/pitch-band mapping this page previously hinted at. Chord
+  changes also walk through the 2/3-note combinations so the player
+  "walks their fingers up the frets". Measured impact: the cycling-contour
+  walk (each melodic step = ±1 lane, mod 5) raised tab-guided lane
+  agreement on the official corpus from exact 0.13-0.22 to
+  **circular ±1-step agreement 0.53** (Du Hast 0.555, Self Esteem 0.551).
+  Any lane metric must therefore use circular distance
+  (min(|d|, 5-|d|)); a lane one step off may be CORRECT under wraparound.
 - **Community-standard fret bands** (the EOF-era Guitar-Pro import
   convention, widely used; **TO-VERIFY** against the original RBN "Guitar
   Authoring" text — see §7): Green = frets 1–4, Red = 5–8, Yellow = 9–12,

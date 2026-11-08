@@ -6,6 +6,7 @@ import re
 import warnings
 import numpy as np
 from pathlib import Path
+from collections import defaultdict
 
 from autorb.transcribe.syllables import segment_all_words_to_syllables
 
@@ -669,16 +670,26 @@ def _dedup_consecutive_words(word_segments, min_gap=0.35):
     ``min_gap`` seconds apart. This runs BEFORE timing refinement so a duplicated
     word is never charted twice (which doubles the on-screen lyric, e.g.
     "crack crack a window").
-    """
+
+    v0.1.45: each kept segment carries ``_orig_index`` — its position in the
+    ORIGINAL (pre-dedup) list. The syllable-pitch cache keys syllables by that
+    original index (``word_index``), and this function's removals shift
+    positions: without the marker, every word AFTER the first removal received
+    the PREVIOUS word's cached syllables (the Brian Wilson playtest's
+    progressively scrambling lyrics — word N's texts on word N+1's times,
+    "So meb help ody me")."""
     norm = lambda w: re.sub(r"[^a-z0-9]", "", (w or "").lower())
     out = []
-    for seg in sorted(word_segments, key=lambda s: s.get("start", s.get("time", 0.0))):
+    for orig_i, seg in enumerate(sorted(word_segments,
+                                        key=lambda s: s.get("start", s.get("time", 0.0)))):
         s = seg.get("start", seg.get("time", 0.0))
         if out:
             prev = out[-1]
             ps = prev.get("start", prev.get("time", 0.0))
             if norm(seg.get("word")) == norm(prev.get("word")) and (s - ps) < min_gap:
                 continue
+        seg = dict(seg)
+        seg["_orig_index"] = orig_i
         out.append(seg)
     return out
 
@@ -801,6 +812,7 @@ def sync_lyrics_to_beats(beats_data, lyrics_data, vocals_stem=None, lrc_path=Non
             "raw_start": segment.get("start", segment.get("time", 0.0)),
             "raw_end": segment.get("end", start_time + 0.3),
             "end": segment.get("end", start_time + 0.3),
+            "_orig_index": segment.get("_orig_index"),
             "beat_time": closest_beat,
             "beat_index": beat_index,
             "confidence_score": segment.get("score", 1.0)
@@ -857,54 +869,77 @@ def sync_lyrics_to_beats(beats_data, lyrics_data, vocals_stem=None, lrc_path=Non
 
     # Third pass: attach per-syllable pitch data from cache
     if syllable_pitches:
-        # The syllable_pitches from cache now have a "word_index" field
-        # that tells us which word (by index in the original WhisperX word_segments)
-        # each syllable belongs to. We use this to group syllables by their
-        # parent word, which is far more reliable than timing-based matching.
-        
-        # First, group syllables by word_index to compute the shift per word
-        syllables_by_word = [[] for _ in refined]
+        # The syllable_pitches from cache carry a "word_index" field — the
+        # word's index in the ORIGINAL (pre-dedup) WhisperX word_segments.
+        # refined[i] is NOT index-aligned with that list (the dedup removes
+        # duplicates, shifting every later word): matching by POSITION gave
+        # each post-dedup word the PREVIOUS word's cached syllables — the
+        # Brian Wilson progressively-scrambling lyrics (v0.1.45 playtest).
+        # Match through the carried _orig_index instead.
+        refined_by_orig = {}
+        for r in refined:
+            oi = r.get("_orig_index")
+            if oi is not None:
+                refined_by_orig[oi] = r
+
+        # Group syllables by word_index to compute the shift per word
+        word_syllables = defaultdict(list)
+        matched_any = False
         for sp in syllable_pitches:
             wi = sp.get("word_index", -1)
-            if 0 <= wi < len(refined):
-                syllables_by_word[wi].append(sp)
-        
-        # Group syllables by word_index and compute shifts
-        word_syllables = [[] for _ in refined]
-        for wi, word_sps in enumerate(syllables_by_word):
+            target = refined_by_orig.get(wi)
+            if target is not None:
+                word_syllables[id(target)].append(sp)
+                matched_any = True
+            # unmatched indices: WhisperX segments the dedup removed — their
+            # syllables belong to a word that was charted once already; drop
+            # them (charting them too would double the lyric).
+
+        # Compute shifts and attach to the refined words
+        for word in refined:
+            word_sps = word_syllables.get(id(word)) or []
             if not word_sps:
                 continue
-            
+            matched_any = True
             # Find the earliest syllable start for this word (approximates cache word start)
-            cache_word_start = min(sp["syllable_start"] for sp in word_sps)
-            shift = refined[wi]["start"] - cache_word_start
-            
-            for sp in word_sps:
+            cache_word_start = min(sp.get("syllable_start", word["start"])
+                                   for sp in word_sps)
+            shift = word["start"] - cache_word_start
+
+            # Build the shifted entries SEPARATELY — appending to
+            # word_syllables[id(word)] while iterating it grows the list
+            # under the iterator (infinite loop; OOM-killed the BW run).
+            shifted_entries = []
+            for sp in list(word_sps):
                 # Shift syllable timing from original cache timing to
-                # refined (onset-snapped) timing.
+                # refined (onset-snapped) timing. Defensive .get: fallback
+                # resolver entries may lack fields the trusted path always
+                # sets (a missing key crashed the whole step-4 stage).
                 shifted_segs = []
-                for seg in sp["note_segments"]:
+                for seg in sp.get("note_segments") or []:
                     shifted_segs.append({
-                        "start": seg["start"] + shift,
-                        "end": seg["end"] + shift,
-                        "midi_note": seg["midi_note"],
-                        "confidence": seg["confidence"]
+                        "start": seg.get("start", word["start"]) + shift,
+                        "end": seg.get("end", word.get("end", word["start"] + 0.3)) + shift,
+                        "midi_note": seg.get("midi_note", word.get("pitch", 60)),
+                        "confidence": seg.get("confidence", 0.5)
                     })
-                word_syllables[wi].append({
-                    "text": sp["syllable_text"],
-                    "start": sp["syllable_start"] + shift,
-                    "end": sp["syllable_end"] + shift,
+                shifted_entries.append({
+                    "text": sp.get("syllable_text", word["word"]),
+                    "start": sp.get("syllable_start", word["start"]) + shift,
+                    "end": sp.get("syllable_end", word.get("end", word["start"] + 0.3)) + shift,
                     "source": "cache",
                     "note_segments": shifted_segs,
-                    "pitch_trusted": sp["is_trusted"]
+                    "pitch_trusted": sp.get("is_trusted", False)
                 })
+            word_syllables[id(word)] = shifted_entries
         
         # Attach to refined words
-        for wi, word in enumerate(refined):
-            if word_syllables[wi]:
+        for word in refined:
+            syls = word_syllables.get(id(word)) or []
+            if syls:
                 # Sort by start time within the word
-                word_syllables[wi].sort(key=lambda s: s["start"])
-                word["syllables"] = word_syllables[wi]
+                syls.sort(key=lambda s: s["start"])
+                word["syllables"] = syls
             else:
                 # No cached syllables for this word - use pyphen fallback
                 word["syllables"] = [{
@@ -920,6 +955,7 @@ def sync_lyrics_to_beats(beats_data, lyrics_data, vocals_stem=None, lrc_path=Non
                     }],
                     "pitch_trusted": False
                 }]
+        _ = matched_any  # (kept for potential diagnostics)
     else:
         # No v2 cache - fall back to old per-word pitch logic
         # (This path is for backward compatibility with old caches)

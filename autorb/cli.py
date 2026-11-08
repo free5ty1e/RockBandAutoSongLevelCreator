@@ -533,6 +533,34 @@ def main(audio_file, artist, title, year, genre, lyrics, output_dir, skip_separa
         except Exception as e:
             click.echo(f"Warning: alignment report failed (pipeline continues): {e}", err=True)
 
+        # Lyrical order/content audit (v0.1.46): the chart's lyric events vs
+        # the input LRC. The Brian Wilson playtest shipped scrambled lyrics
+        # (an index-shift bug the note-accuracy metrics could not see) —
+        # this gate exists so that class of bug can never ship silently.
+        if lyrics:
+            try:
+                from autorb.testing.lyrics_audit import run_lyrics_audit
+                la = run_lyrics_audit(val_midi, Path(lyrics),
+                                      out_path / "lyrics_audit.json")
+                click.echo(f"  Lyrics audit: char-similarity "
+                           f"{la['similarity']:.3f} vs the input LRC "
+                           f"({la['fragments']} fragment(s)) — "
+                           f"{'PASS' if la['pass'] else 'FAIL'}")
+                if not la["pass"] and la["similarity"] < 0.75:
+                    click.echo("  ERROR: lyrical content catastrophically "
+                               "scrambled (see lyrics_audit.json) — refusing "
+                               "to hand off this build.", err=True)
+                    sys.exit(1)
+                if not la["pass"]:
+                    click.echo("  Warning: lyrics audit below threshold — "
+                               "review lyrics_audit.json before shipping.",
+                               err=True)
+            except SystemExit:
+                raise
+            except Exception as e:
+                click.echo(f"Warning: lyrics audit failed to run ({e})",
+                           err=True)
+
         if build_clone_hero:
             click.echo("\n[6/5] Exporting Clone Hero song folder...")
             from autorb.export.clone_hero import build_clone_hero_song

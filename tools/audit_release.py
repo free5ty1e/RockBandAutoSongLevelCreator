@@ -107,6 +107,7 @@ EXPECTED_IMPORTS = [
     "autorb.export.forge_simulator", "autorb.export.stfs_validator",
     "autorb.pitch", "autorb.pitch.inference",
     "autorb.reference", "autorb.reference.tab_fetch",
+    "autorb.testing", "autorb.testing.lyrics_audit",
     "autorb.transcribe.instruments",
     "autorb.transcribe.instruments.guitar",
     "autorb.transcribe.instruments.drums",

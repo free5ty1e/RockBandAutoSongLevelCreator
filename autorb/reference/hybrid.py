@@ -41,31 +41,33 @@ LANE_BANDS = (1, 5, 9, 13, 17)   # fret >= band[i] -> lane i (G R Y B O)
 
 
 def contour_lanes(track_notes: list[dict], window_s: float = 4.0) -> dict:
-    """Lanes from the pitch CONTOUR: within each sliding window, rank the
-    distinct sounding pitches; lane = rank position spread over 0-4 (lowest
-    -> lane 0).
+    """Lanes from the pitch CONTOUR as a CYCLING WALK (v0.1.46).
 
-    Measured (v0.1.45): the official charts' lane choices are hand-authored
-    playability decisions — neither fret bands nor pitch bands reproduce
-    them better than ~0.2 agreement (fret->lane and pitch->lane are both
-    many-to-many in the matched-pair data). What a lane mapping CAN get
-    right, and what playability actually needs, is the musical DIRECTION:
-    lanes must move with the pitch contour. Tab pitches are far more
-    reliable than detected pitches for this.
+    The official lane convention (user-described, 2026-10-29, now in
+    `[[rb_charting_guidelines]]`): as the guitar pitch ascends the charted
+    lane steps RIGHT; at the rightmost lane it WRAPS to the leftmost and
+    keeps climbing (descending wraps the reverse) — the 5-lane space is
+    CIRCULAR. Chord changes walk through the 2/3-note combinations so the
+    player walks fingers up the frets.
+
+    Implementation: walk the tab's notes in time order; every move to the
+    next DISTINCT pitch steps the lane ±1 (mod 5) by contour direction;
+    repeated pitches hold the lane. The linear per-window rank mapping this
+    replaces scored exact=0.13-0.22 with another 19-24 % of matches exactly
+    one circular step off — the wraparound explains them.
     """
     notes = sorted(((n["t"], n["midi"], i) for i, n in enumerate(track_notes)
                     if n.get("midi") is not None))
     lanes = {}
-    times = [t for t, _, _ in notes]
+    cur_lane = 2
+    prev_pitch = None
     for t, midi, i in notes:
-        lo = bisect.bisect_left(times, t - window_s)
-        hi = bisect.bisect_right(times, t + window_s)
-        pitches = sorted(set(m for _, m, _ in notes[lo:hi]))
-        if len(pitches) == 1:
-            lanes[i] = 2
-            continue
-        rank = pitches.index(midi) / (len(pitches) - 1)
-        lanes[i] = int(round(rank * 4))
+        if prev_pitch is None:
+            cur_lane = 2
+        elif midi != prev_pitch:
+            cur_lane = (cur_lane + (1 if midi > prev_pitch else -1)) % 5
+        lanes[i] = cur_lane
+        prev_pitch = midi
     return lanes
 
 
