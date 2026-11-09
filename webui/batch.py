@@ -106,11 +106,20 @@ class BatchStore:
                 if not p:
                     new_files[role] = None
                     continue
-                ext = p.suffix.lower() or ".bin"
-                dest = files_dir / f"{sid}_{role}{ext}"
-                if p.resolve() != dest.resolve():
-                    shutil.copy2(p, dest)
-                new_files[role] = f"{sid}_{role}{ext}"  # relative to files_dir
+                if p.is_dir():
+                    # multi-file roles (e.g. stems/): copy the whole folder
+                    dest = files_dir / f"{sid}_{role}"
+                    if p.resolve() != dest.resolve():
+                        if dest.exists():
+                            shutil.rmtree(dest)
+                        shutil.copytree(p, dest)
+                    new_files[role] = f"{sid}_{role}"  # relative to files_dir
+                else:
+                    ext = p.suffix.lower() or ".bin"
+                    dest = files_dir / f"{sid}_{role}{ext}"
+                    if p.resolve() != dest.resolve():
+                        shutil.copy2(p, dest)
+                    new_files[role] = f"{sid}_{role}{ext}"  # relative to files_dir
             stored.append({
                 "song_id": sid,
                 "options": s.get("options") or {},

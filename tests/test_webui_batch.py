@@ -30,6 +30,8 @@ from webui.jobs import JobStore
 def client(tmp_path, monkeypatch):
     import webui.server as srv
     monkeypatch.setenv("AUTORB_WEBUI_JOBS", str(tmp_path / "jobs"))
+    monkeypatch.setenv("AUTORB_WEBUI_SAVED_BATCHES",
+                       str(tmp_path / "saved_batches"))
     import importlib
     importlib.reload(srv)
 
@@ -169,9 +171,12 @@ class TestBatchSaveLoad:
         r = c.post("/api/batch/save", json={"name": "vanish",
                                             "songs": [s["song"]]})
         assert r.status_code == 200
-        # delete the staged stems behind the batch's back
+        # delete the batch's OWN file copies behind its back (the loss
+        # scenario the self-contained layout guards against reporting)
         import shutil as sh
-        sh.rmtree(srv.JOBS_ROOT / s["song"]["files"]["stems"])
+        fdir = srv.SAVED_BATCHES_ROOT / "vanish_files"
+        if fdir.exists():
+            sh.rmtree(fdir)
         r2 = c.post("/api/batch/load", json={"file": "vanish.json"})
         assert r2.status_code == 400
         assert "missing" in r2.json()["detail"].lower()
@@ -263,15 +268,15 @@ class TestBatchRun:
 
 class TestBatchStoreUnit:
     def test_song_record_paths_are_relative(self, tmp_path):
-        store = BatchStore(tmp_path)
+        store = BatchStore(tmp_path, tmp_path / "saved")
         d = store.new_song_dir()
         (d / "uploads" / "audio.mp3").write_bytes(b"x")
         rec = store.song_record(d.name, {"artist": "A"}, {"audio": str(d / "uploads/audio.mp3")})
         assert rec["files"]["audio"] == f"batch_store/{d.name}/uploads/audio.mp3"
-        doc = {"format": BATCH_FORMAT, "name": "t",
-               "songs": [rec]}
-        p = tmp_path / "b.json"
-        p.write_text(json.dumps(doc))
+        # the format-2 round-trip: save() copies the file into the batch's
+        # own folder and the load resolves it there
+        p = store.save("t", [rec])
+        assert p.name == "t.json"
         loaded = store.load(p)
         assert loaded["songs"][0]["files"]["audio"].endswith("audio.mp3")
 
