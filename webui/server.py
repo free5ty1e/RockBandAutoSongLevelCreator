@@ -83,7 +83,12 @@ app.add_middleware(
 )
 
 store = JobStore(JOBS_ROOT, repo_root=REPO_ROOT)
-batch_store = BatchStore(JOBS_ROOT)
+# v0.1.48: saved batches live in a DEDICATED workspace folder (self-contained:
+# each batch owns its audio/lrc copies) so they survive jobs-area cleanup and
+# are trivial to back up. Override with AUTORB_WEBUI_SAVED_BATCHES.
+SAVED_BATCHES_ROOT = Path(os.environ.get(
+    "AUTORB_WEBUI_SAVED_BATCHES", str(REPO_ROOT / "saved_batches")))
+batch_store = BatchStore(JOBS_ROOT, SAVED_BATCHES_ROOT)
 
 
 # --------------------------------------------------------------- uploads ---
@@ -517,19 +522,35 @@ async def batch_load(payload: dict = Body(...)):
     fname = (payload.get("file") or "").strip()
     if not fname or "/" in fname or "\\" in fname or ".." in fname:
         raise HTTPException(400, "Missing or invalid batch file name")
-    path = batch_store.batches_dir / fname
+    # v0.1.48: batches live in the self-contained saved_batches/ folder
+    # (legacy webui_jobs/batch_store/batches/ still loads for pre-migration
+    # clients). The load attaches ABSOLUTE file paths (inside the batch's
+    # own _files folder) so the run is stable across restarts.
+    path = batch_store.saved_root / fname
+    if not path.exists():
+        path = batch_store.batches_dir / fname
     if not path.exists():
         raise HTTPException(404, f"Batch file not found: {fname}")
     try:
         doc = batch_store.load(path)
     except JobError as e:
         raise HTTPException(400, str(e))
+    files_base = (path.parent / f"{path.stem}_files"
+                  if doc.get("format") == "autorb-batch/2" else None)
     # attach labels + absolute paths for the UI
     out = []
     for s in doc["songs"]:
         opts = s.get("options") or {}
         label = f"{opts.get('artist','?')} - {opts.get('title','?')}"
-        out.append({"label": label, **s})
+        abs_files = {}
+        for role, rel in (s.get("files") or {}).items():
+            if not rel:
+                abs_files[role] = None
+                continue
+            base = files_base if files_base else batch_store.jobs_root
+            p = (base / rel).resolve()
+            abs_files[role] = str(p) if p.exists() else None
+        out.append({"label": label, **s, "files": abs_files})
     return {"name": doc.get("name"), "ps4_pkg_id": doc.get("ps4_pkg_id"),
             "songs": out}
 
@@ -567,10 +588,29 @@ async def batch_run(payload: dict = Body(...)):
                 400, f"Output folder is not writable: {candidate} ({e})")
     job = store.create_draft(output_root=chosen_root)
     job.begin_batch(name, songs, ps4_pkg_id)
-    # resolve + validate every song's files BEFORE queueing (all-or-nothing)
+    # resolve + validate every song's files BEFORE queueing (all-or-nothing).
+    # v0.1.48: songs arriving from a saved batch carry ABSOLUTE paths inside
+    # saved_batches/ (self-contained); resolve against that base when the
+    # path lives there, else the jobs root (staged songs).
     try:
         for s in songs:
-            files = batch_store.resolve_song_files(s)
+            files = {}
+            for role, p in (s.get("files") or {}).items():
+                if not p:
+                    files[role] = None
+                    continue
+                pp = Path(p)
+                if not pp.is_absolute():
+                    pp = batch_store.jobs_root / pp
+                if not pp.exists():
+                    pp = batch_store.saved_root / "_files_fallback" / pp.name
+                if not pp.exists():
+                    raise JobError(
+                        f"batch song is missing its {role} file ({p})")
+                files[role] = pp
+            if not (files.get("audio") or files.get("stems")):
+                raise JobError(
+                    f"batch song has neither audio nor stems staged")
             s["files"] = {k: str(v) for k, v in files.items() if v is not None}
     except JobError as e:
         raise HTTPException(400, str(e))

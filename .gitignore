@@ -60,6 +60,8 @@ output_ab/
 # Web UI job workspaces (uploads + per-job pipeline output); each job is a
 # folder under webui_jobs/ holding its uploads, log, and output artifacts.
 webui_jobs/
+# saved charting batches (user-owned; contains their test-song audio — never committed)
+saved_batches/
 
 # Local (copyrighted) conversion test songs — NEVER commit; see
 # tools/test_data/BENCHMARK_SONG.md

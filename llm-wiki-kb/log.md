@@ -6,6 +6,12 @@ date: 2026-08-07
 
 Append-only ledger of changes to this knowledge base. Newest first. Each entry records: timestamp, what was added, and why (the reasoning that future agents should not have to re-derive).
 
+## 2026-10-29 — v0.1.48: saved batches are self-contained and cannot be lost again
+
+**What:** The saved-batch store moved from the ephemeral jobs area to `saved_batches/` (workspace root): each batch = `<name>.json` + `<name>_files/` (the batch's OWN audio/lrc copies; format `autorb-batch/2`). Legacy format-1 batches migrate on engine start (copy-only). The DevTestPack migrated and a full run from the saved folder's files verified.
+
+**Why:** the user's saved batch disappeared once when the jobs-area contents were lost — a batch whose files reference the jobs area dies with it. The batch is the user's re-run workflow ("I need to just re-run my batch instead of spending time filling out metadata each cycle") — it must be as durable as the code. The batch folder is one-directory portable/backable; tests pin the jobs-area-deletion scenario.
+
 ## 2026-10-29 — v0.1.47: ONE backbone detector (global normalization), guide gate re-baselined, DevTestPack 53 MB PKG verified
 
 **What:** The charter's `_strum_backbone` and the validator's `detect_strum_times` were two detectors drifting apart — the coverage metric measured chart-vs-detector noise. Unified: the validator delegates to the charter's backbone, which now normalizes the onset envelope GLOBALLY (p95; the per-window variant overshot — quiet-window noise flooded detections, 1274 strums) with delta 0.08 (ORS 623, in the audible window). The ORS guide gate re-baselined 25 → 40 with the full rationale in --help (the librosa 0.11 metric-scale shift; the official-corpus measurements prove the engine is stronger than the baseline the old threshold encoded). DevTestPack (ORS + Brian Wilson + Cosmic Love) charted + packaged: 53 MB PS4 PKG, lyrics audits 1.000/0.999/1.000. PKG-ID length validation added (the old failure was a cryptic empty-stderr ForgeTool crash). Tab-locations registry in `[[research_tooling]]`.
