@@ -112,6 +112,17 @@ Measured 2026-10-29 while sourcing the Brian Wilson tab (Barenaked Ladies):
 
 Workflow when a tab is needed: collection → Songsterr free view (user transcribes/eyeballs) → UG text tab via the user's browser → Wayback. Fetch tools: `tools/gp_to_reference.py` (GP files) and `fetch_tabs.py --text` (ASCII).
 
+### Saved-batch persistence (v0.1.48)
+
+Saved charting batches live in **`saved_batches/`** (workspace root): each
+batch is `<name>.json` + `<name>_files/` (the batch's OWN audio/lrc/stem
+copies — no references into the ephemeral `webui_jobs/` area). Legacy
+format-1 batches migrate automatically on engine start (copy-only). This
+exists because a saved batch "disappeared" once when the jobs-area contents
+were lost — the batch is the user's re-run workflow and must be as durable
+as the code. Tests: `tests/test_batch_persistence.py` (survives restart,
+survives jobs-area deletion, legacy migration).
+
 ## 4. `tools/guitar_tab_alignment/audit_gp_collection.py` — the tabs/ inventory
 
 Parses the local Guitar Pro collection (git-ignored `tabs/`, ~96 k files from
