@@ -98,6 +98,20 @@ name/artist/tracks metadata), and `official_additional_metadata.dta`
 (annotated game_origin ids for RB1/track packs). `songs_yarg.dta` there
 lists 2559 legacy Harmonix song ids.
 
+### Tab locations registry (where to find tabs, and what works from here)
+
+Measured 2026-10-29 while sourcing the Brian Wilson tab (Barenaked Ladies):
+
+| Source | Access from the devcontainer | Notes |
+| :--- | :--- | :--- |
+| Songsterr | search API ✓; **GPX download gated** | Free tier VIEWS the full tab in the player (every note); the official download/print needs paid. Correct URL form: `songsterr.com/a/wsa/<artist>-<title>-tab-s<id>` (the `/a/w/s/` form 404s). Find songIds via the search API. |
+| Ultimate Guitar | search page ✓ (title says "N found"); **tab pages bot-blocked** | The USER's browser opens the search results fine — text/chords tabs there can be copy-pasted to a .txt and parsed by `tools/guitar_tab_alignment/fetch_tabs.py --text` (ASCII-tab parser). |
+| GuitareTab / e-chords / CifraClub / TabCrawler | 410/403/403/301 — dead or gated | The v0.1.37-era SOURCES list in `tab_fetch.py` is stale for these. |
+| archive.org / Wayback | rate-limited (429) after heavy use; CDX works when cool | Old UG text-tab pages are archived — query the CDX API for `ultimate-guitar.com/tabs/<artist>*` when rate limits reset. |
+| The local collection (`tabs/`) | always | ~96k GP files; check FIRST (`find tabs -iname "*<title>*"`). Missing: Brian Wilson (BNL), Cosmic Love (Florence). |
+
+Workflow when a tab is needed: collection → Songsterr free view (user transcribes/eyeballs) → UG text tab via the user's browser → Wayback. Fetch tools: `tools/gp_to_reference.py` (GP files) and `fetch_tabs.py --text` (ASCII).
+
 ## 4. `tools/guitar_tab_alignment/audit_gp_collection.py` — the tabs/ inventory
 
 Parses the local Guitar Pro collection (git-ignored `tabs/`, ~96 k files from

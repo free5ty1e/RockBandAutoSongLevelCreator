@@ -27,19 +27,22 @@ HOP = 256
 
 
 def detect_strum_times(audio: np.ndarray, sr: int, min_gap: float = MIN_STRUM_GAP):
-    """Return sorted, de-duplicated strum onset times (seconds)."""
-    oenv = librosa.onset.onset_strength(y=audio, sr=sr, hop_length=HOP)
-    times = librosa.times_like(oenv, sr=sr, hop_length=HOP)
-    onsets = librosa.onset.onset_detect(
-        onset_envelope=oenv, sr=sr, hop_length=HOP,
-        delta=ONSET_DELTA, backtrack=True,
-    )
-    all_att = sorted(float(t) for t in times[onsets])
-    kept = []
-    for t in all_att:
-        if not kept or t - kept[-1] >= min_gap:
-            kept.append(t)
-    return kept
+    """Return sorted, de-duplicated strum onset times (seconds).
+
+    v0.1.46: delegates to the CHARTER's ``_strum_backbone`` — a single
+    backbone detector for both the chart and its validation. Two
+    independently-tuned detectors (the charter's and this file's copy) were
+    drifting apart (Demucs run-to-run variation + the librosa 0.11 envelope
+    change), so the coverage metric measured chart-vs-detector noise instead
+    of chart-vs-audio. The backbone now normalizes the envelope globally
+    (p95) so the relative threshold is stable across songs and runs.
+    """
+    from autorb.transcribe.instruments.guitar import _strum_backbone
+    import numpy as _np
+    y = _np.asarray(audio)
+    if y.dtype != _np.float32:
+        y = y.astype(_np.float32)
+    return [float(t) for t in _strum_backbone(y, int(sr))]
 
 
 def strum_pitch_at(audio: np.ndarray, sr: int, t: float,

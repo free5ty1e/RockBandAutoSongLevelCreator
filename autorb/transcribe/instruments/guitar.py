@@ -71,9 +71,10 @@ MIN_STRUM_GAP = 0.06
 #: Onset-strength delta for the strum backbone (calibrated on Open Road Song:
 #: 0.08 yields ~698 strums, matching the human-audible count; see
 #: tools/guitar_tab_alignment/audio_ground_truth.py).
-STRUM_BACKBONE_DELTA = 0.05  # paired with the windowed normalization in
-                             # _strum_backbone (v0.1.45): 0.08 pre-normalization
-                             # halved detections after the librosa 0.11 upgrade
+STRUM_BACKBONE_DELTA = 0.08  # on the GLOBAL-p95-normalized envelope (v0.1.46):
+                             # the same relative threshold on every song/run; ORS
+                             # lands 623 strums (audible ~600-700) — the ORIGINAL
+                             # delta was right; only the envelope scale drifted
 #: Hop for the strum backbone onset envelope.
 _STRUM_HOP = 256
 
@@ -96,14 +97,14 @@ def _strum_backbone(y: np.ndarray, sr: int) -> np.ndarray:
     """
     import librosa
     oenv = librosa.onset.onset_strength(y=y, sr=sr, hop_length=_STRUM_HOP)
-    # windowed local normalization: each 30 s window scaled to its own p95
-    win = int(30.0 * sr / _STRUM_HOP)
-    norm = np.empty_like(oenv)
-    for start in range(0, len(oenv), win):
-        chunk = oenv[start:start + win]
-        p95 = np.percentile(chunk, 95) if len(chunk) else 0.0
-        scale = p95 if p95 > 1e-6 else 1.0
-        norm[start:start + win] = chunk / scale
+    # GLOBAL normalization to the envelope's own p95 (v0.1.46 revision): the
+    # fixed delta then means the same RELATIVE threshold on every song and
+    # every Demucs run. (An earlier revision normalized per 30 s window,
+    # which equalizes loudness across the song and lets quiet-window noise
+    # flood the detections — measured 1274 strums on ORS vs the audible
+    # ~600-700; GLOBAL p95 normalization + delta 0.08 lands 623.)
+    p95 = float(np.percentile(oenv, 95)) if len(oenv) else 0.0
+    norm = oenv / (p95 if p95 > 1e-6 else 1.0)
     times = librosa.times_like(oenv, sr=sr, hop_length=_STRUM_HOP)
     onsets = librosa.onset.onset_detect(
         onset_envelope=norm, sr=sr, hop_length=_STRUM_HOP,

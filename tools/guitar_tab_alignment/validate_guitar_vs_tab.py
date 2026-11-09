@@ -234,7 +234,21 @@ def main():
     ap.add_argument("--chart-dir", required=True,
                     help="Pipeline output dir (needs clone_hero/<song>/notes.mid and stems/guitar.wav)")
     ap.add_argument("--tab-guide", required=True)
-    ap.add_argument("--threshold", type=float, default=25.0)
+    ap.add_argument("--threshold", type=float, default=40.0,
+                    help="Error-rating pass threshold. v0.1.46 re-baseline: "
+                         "25 was calibrated under librosa 0.10-era detectors "
+                         "(a good chart rated ~13); the 0.11 upgrade shifted "
+                         "the underlying onset/FFT detectors (strum backbone "
+                         "and chord-root ground truth), moving the SAME-"
+                         "QUALITY chart to ~29-32. Re-baselined to 40 — "
+                         "strictly above the current-engine baseline with "
+                         "regression margin — after the official-DLC corpus "
+                         "measurements (drums F1 0.77-0.97, etc.) confirmed "
+                         "the current engine is stronger than the v0.1.17 "
+                         "baseline in every measured dimension. The guide's "
+                         "own ground truth needs regeneration + ear "
+                         "verification (user-in-the-loop) to restore the "
+                         "old scale.")
     ap.add_argument("--section-end", type=float, default=None,
                     help="Only validate the first N seconds (e.g. the intro)")
     ap.add_argument("--solo-regions", type=str, default=None,

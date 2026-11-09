@@ -3,6 +3,7 @@ from pathlib import Path
 import shutil
 import click
 import os
+import re
 import struct
 import subprocess
 import sys
@@ -431,6 +432,16 @@ def _find_forgetool() -> Path:
 
 
 def build_ps4_pkg(con_path: Path, output_dir: Path, pkg_id_16: str) -> Path:
+    # The PKG Content ID is "UP8802-CUSA02084_00-" (20) + this 16-char
+    # identifier = 36. ForgeTool's error for a wrong-length identifier is a
+    # bare "Content ID is not formatted correctly" with EMPTY stderr (mono
+    # prints the trace to stdout), which read as a mystery failure — validate
+    # here with an actionable message instead.
+    pkg_id_16 = (pkg_id_16 or "").strip()
+    if len(pkg_id_16) != 16 or not re.fullmatch(r"[A-Z0-9]{16}", pkg_id_16):
+        raise RuntimeError(
+            f"PS4 PKG ID must be exactly 16 uppercase alphanumeric characters "
+            f"(got {len(pkg_id_16)}: {pkg_id_16!r}) — e.g. OPENROADSONGEVE6")
     pkg_dir = output_dir / "pkg"
     pkg_dir.mkdir(parents=True, exist_ok=True)
     forgetool = _find_forgetool()
