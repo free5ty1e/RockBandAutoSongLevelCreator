@@ -123,6 +123,28 @@ Guitar Pro tabs carry frets/durations/technique — the fix.
 - [x] F6. Cosmic Love (Florence + The Machine) — the user's new request —
       charted successfully first try.
 
+## Phase G — the second playtest + tab sourcing (v0.1.49)
+- [x] G1. ORS tab SOURCED: Songsterr s68042 (full transcription, 2 guitars +
+      bass, verified live) + UG search (13 tabs). Ingest routes documented
+      step-by-step in `[[dlc_song_sets]]` (Route A: GP → reference_track;
+      Route B: ASCII text tab → guide YAML).
+- [x] G2. Cosmic Love lyric drift MEASURED: charted −56 ms early growing to
+      −296 ms in the final third — the tempo map runs fast vs the audio
+      (vocal notes are audio-anchored and expose it; instrument charts are
+      map-snapped and hide it). Fix designed: ANCHOR-LOCKED TEMPO RE-FIT
+      (re-fit the tempo track through the aligned word onsets) — the next
+      engine item, high value (fixes vocals AND the hidden instrument drift).
+- [x] G3. Playtest wins: Brian Wilson approved for the party; ORS drums
+      approved; Cosmic Love charted first-try.
+- [ ] G4. Anchor-locked tempo re-fit — IMPLEMENT NEXT (measured data in
+      song_03's alignment_report.json)
+- [ ] G5. ORS guitar: ingest the tab (Route A or B above) → hybrid recovery
+      of the missing strums → re-measure against the official chart
+- [ ] E3/E4 (solo marker timing, BW melody-vs-chords) — still open
+- [ ] Tier-2 recommendation: Free Bird (solo-heavy — trains solo regions)
+      and Bohemian Rhapsody (multi-section vocal phrasing) are the
+      highest-value additions; the CONs need fetching
+
 ## Commit log (append per commit)
 - `Phase B: Tier-0 GP ingest + tab-audio sync + hybrid charting (Mode B)`
 - `v0.1.45: strum-backbone windowed normalization ...` (marathon main)
@@ -146,6 +168,28 @@ Guitar Pro tabs carry frets/durations/technique — the fix.
       the dead legacy sites, local collection first).
 - [x] F6. Cosmic Love (Florence + The Machine) — the user's new request —
       charted successfully first try.
+
+## Phase G — the second playtest + tab sourcing (v0.1.49)
+- [x] G1. ORS tab SOURCED: Songsterr s68042 (full transcription, 2 guitars +
+      bass, verified live) + UG search (13 tabs). Ingest routes documented
+      step-by-step in `[[dlc_song_sets]]` (Route A: GP → reference_track;
+      Route B: ASCII text tab → guide YAML).
+- [x] G2. Cosmic Love lyric drift MEASURED: charted −56 ms early growing to
+      −296 ms in the final third — the tempo map runs fast vs the audio
+      (vocal notes are audio-anchored and expose it; instrument charts are
+      map-snapped and hide it). Fix designed: ANCHOR-LOCKED TEMPO RE-FIT
+      (re-fit the tempo track through the aligned word onsets) — the next
+      engine item, high value (fixes vocals AND the hidden instrument drift).
+- [x] G3. Playtest wins: Brian Wilson approved for the party; ORS drums
+      approved; Cosmic Love charted first-try.
+- [ ] G4. Anchor-locked tempo re-fit — IMPLEMENT NEXT (measured data in
+      song_03's alignment_report.json)
+- [ ] G5. ORS guitar: ingest the tab (Route A or B above) → hybrid recovery
+      of the missing strums → re-measure against the official chart
+- [ ] E3/E4 (solo marker timing, BW melody-vs-chords) — still open
+- [ ] Tier-2 recommendation: Free Bird (solo-heavy — trains solo regions)
+      and Bohemian Rhapsody (multi-section vocal phrasing) are the
+      highest-value additions; the CONs need fetching
 
 ## Commit log (append per commit)
 - `Phase B: Tier-0 GP ingest + tab-audio sync + hybrid charting (Mode B)`

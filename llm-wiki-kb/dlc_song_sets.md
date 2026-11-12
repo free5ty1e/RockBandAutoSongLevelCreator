@@ -133,3 +133,60 @@ track packs).
 Copyright: same rules as everywhere — CONs/mp3s/LRCs/tabs stay in git-ignored
 folders (`input/rockbanddlc/`, `tabs/`); only measurements and code are
 committed. This page stores LINKS and metadata only, never song content.
+
+
+## Tab ingest guide — how to feed a tab to the pipeline (v0.1.49)
+
+The pipeline does NOT auto-download tabs (the tab sites gate bot downloads).
+You provide; the pipeline ingests and auto-consumes from then on.
+
+### Step by step (pick ONE route per song)
+
+**Route A — Guitar Pro file (best: exact frets, durations, all tracks):**
+1. Get a `.gp3/.gp4/.gp5/.gpx` file for the song (Songsterr paid download,
+   an Ultimate-Guitar "Guitar Pro" tab, or any mirror).
+2. Name it after the song and drop it beside the audio:
+   `input/rockbanddlc/<Artist> - <Title>/<Artist> - <Title>.gp4`
+3. Convert it (one command):
+   `python tools/gp_to_reference.py "<file>.gp4" --out "<same folder>/reference_track.json"`
+   (The web-UI batch run picks it up automatically next run; the CLI
+   auto-consumes `reference_track.json` when it sits beside the audio.)
+4. Re-run the song — the log line `Hybrid guitar: N lanes corrected,
+   M notes recovered` confirms it engaged.
+
+**Route B — text/ASCII tab (free, from Ultimate Guitar's "tab" versions):**
+1. Open the song's tab page on ultimate-guitar.com (search:
+   `https://www.ultimate-guitar.com/search.php?search_type=title&value=<artist+title>`
+   — pick the "Tab" version, not "Chords").
+2. Select-all the tab TEXT (the 6-line `e|---` blocks) and copy.
+3. Save as plain text: `input/rockbanddlc/<folder>/<title>_tab.txt`
+4. Tell the agent (or run):
+   `python tools/guitar_tab_alignment/fetch_tabs.py --text <file> --artist "X" --title "Y"`
+   — parses the ASCII tab into the guide YAML the guitar validation loop
+   consumes (this is the exact loop that fixed the ORS strum backbone in
+   v0.1.17-18).
+
+### The current song spread — where to get each tab
+
+| Song | Songsterr (free view, all tracks) | Ultimate Guitar search | Local collection |
+|---|---|---|---|
+| Eve 6 – Open Road Song | [s68042 — 2 guitars + bass](https://www.songsterr.com/a/wsa/eve-6-open-road-song-tab-s68042) | [search (13 tabs)](https://www.ultimate-guitar.com/search.php?search_type=title&value=eve+6+open+road+song) | — |
+| Barenaked Ladies – Brian Wilson | [s414960 — 2 guitars + bass + drums](https://www.songsterr.com/a/wsa/barenaked-ladies-brian-wilson-tab-s414960) | [search](https://www.ultimate-guitar.com/search.php?search_type=title&value=barenaked+ladies+brian+wilson) | — |
+| Florence + The Machine – Cosmic Love | no exact match | [search](https://www.ultimate-guitar.com/search.php?search_type=title&value=florence+the+machine+cosmic+love) | — |
+| Eve 6 – Inside Out | [s20561 — 3 guitars + bass](https://www.songsterr.com/a/wsa/eve-6-inside-out-tab-s20561) | [search](https://www.ultimate-guitar.com/search.php?search_type=title&value=eve+6+inside+out) | `tabs/E/Eve 6 - Inside Out.gp3` ✓ |
+| The Offspring – Self Esteem | [s31621](https://www.songsterr.com/a/wsa/the-offspring-self-esteem-tab-s31621) | [search](https://www.ultimate-guitar.com/search.php?search_type=title&value=offspring+self+esteem) | `tabs/N/Offspring - Self Esteem.gp3` ✓ |
+| Weezer – Say It Ain't So | [s10122 — 3 guitars](https://www.songsterr.com/a/wsa/weezer-say-it-aint-so-tab-s10122) | [search](https://www.ultimate-guitar.com/search.php?search_type=title&value=weezer+say+it+aint+so) | `tabs/W/Weezer - Say It Aint So.gp3` ✓ |
+| Foo Fighters – Everlong | [s86505 — 3 guitars + bass](https://www.songsterr.com/a/wsa/foo-fighters-everlong-tab-s86505) | [search](https://www.ultimate-guitar.com/search.php?search_type=title&value=foo+fighters+everlong) | `tabs/E/Foo Fighters - Everlong.gp3` ✓ (in use) |
+| Blink-182 – All The Small Things | no exact match | [search](https://www.ultimate-guitar.com/search.php?search_type=title&value=blink+182+all+the+small+things) | `tabs/B/Blink 182 - All The Small Things.gp3` ✓ (in use) |
+| Sum 41 – Fat Lip | [s85573 — 3 guitars + bass](https://www.songsterr.com/a/wsa/sum-41-fat-lip-tab-s85573) | [search](https://www.ultimate-guitar.com/search.php?search_type=title&value=sum+41+fat+lip) | `tabs/Punk_Grunge/Sum_41/Sum 41 - Fat Lip.gp4` ✓ (in use) |
+| Foreigner – Cold as Ice | [s7933](https://www.songsterr.com/a/wsa/foreigner-cold-as-ice-tab-s7933) | [search](https://www.ultimate-guitar.com/search.php?search_type=title&value=foreigner+cold+as+ice) | `tabs/Pop_Rock/Foreigner/Foreigner - Cold As Ice.gp4` ✓ (in use) |
+| Rammstein – Du Hast | [s13984 — 2 guitars](https://www.songsterr.com/a/wsa/rammstein-du-hast-tab-s13984) | [search](https://www.ultimate-guitar.com/search.php?search_type=title&value=rammstein+du+hast) | `tabs/Q/Rammstein - Du Hast.gp3` ✓ (in use, guitar-only) |
+| Anthrax – Caught in a Mosh | [s25501 — 3 guitars](https://www.songsterr.com/a/wsa/anthrax-caught-in-a-mosh-tab-s25501) | [search](https://www.ultimate-guitar.com/search.php?search_type=title&value=anthrax+caught+in+a+mosh) | `tabs/A/Anthrax/Anthrax - Caught in A Mosh.gp3` ✓ (in use) |
+| Lit – My Own Worst Enemy | [s11516 — 2 guitars](https://www.songsterr.com/a/wsa/lit-my-own-worst-enemy-tab-s11516) | [search](https://www.ultimate-guitar.com/search.php?search_type=title&value=lit+my+own+worst+enemy) | `tabs/L/Lit - My Own Worst Enemy.gp3` ✓ |
+
+**Priority for Open Road Song**: the Songsterr tab (s68042) is the known-good
+full transcription (2 distortion-guitar tracks: rhythm + the lead overdubs);
+the UG text tab is the free fallback (Route B). Either feeds the loop.
+
+Copyright: same as everywhere — tabs stay in git-ignored folders; only what
+we LEARN is committed.

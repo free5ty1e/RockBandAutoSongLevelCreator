@@ -6,6 +6,12 @@ date: 2026-08-07
 
 Append-only ledger of changes to this knowledge base. Newest first. Each entry records: timestamp, what was added, and why (the reasoning that future agents should not have to re-derive).
 
+## 2026-10-30 — v0.1.49: tab ingest guide + the verified song table; Cosmic Love tempo-map drift measured
+
+**What:** `[[dlc_song_sets]]` gained the tab-ingest routes (GP file → reference_track.json → hybrid; ASCII text tab → guide YAML → validation loop) and a per-song table of VERIFIED Songsterr links (11/13; 2 songs have no Songsterr match — UG search links given), UG search links, and local-collection status. Cosmic Love's playtest-reported lyric drift measured: charted −56 ms early growing to −296 ms by the final third — the tempo map runs fast vs the audio; the vocal notes (audio-onset-anchored) expose it while the instrument charts (grid-snapped to the same map) hide it.
+
+**Next engine fix (designed):** anchor-locked tempo re-fit — re-fit the tempo track through the aligned word onsets (audio ground truth) so the map's integration matches the audio; fixes vocals AND removes the hidden instrument drift. Note: some Songsterr entries are Solo-tab versions (Everlong/Du Hast/Say It Ain't So) — ideal for the solo-region training specifically; full-band Songsterr entries exist under different songIds.
+
 ## 2026-10-29 — v0.1.48: saved batches are self-contained and cannot be lost again
 
 **What:** The saved-batch store moved from the ephemeral jobs area to `saved_batches/` (workspace root): each batch = `<name>.json` + `<name>_files/` (the batch's OWN audio/lrc copies; format `autorb-batch/2`). Legacy format-1 batches migrate on engine start (copy-only). The DevTestPack migrated and a full run from the saved folder's files verified.
