@@ -89,8 +89,8 @@ missing files are the CON and/or the mp3).
 | 3 | Kiss – Calling Dr. Love | RB TP Vol 1 | [218 · KISStory](https://www.youtube.com/watch?v=FmrhCnNb6oU) "Remastered"; the 199 s LRC matches the album 3:19 — [alt 217 · KISS](https://www.youtube.com/watch?v=ffOxc5UB1do) | 19 | 199 · 37103592 | ⚠ verify |
 | 4 | Ozzy Osbourne – Crazy Train | RB legacy catalog | [290 · Ozzy Osbourne](https://www.youtube.com/watch?v=AUrpiZcZvRM) "(2002 Version)" — same take as the 1980 master | 0 | 290 · 36996649 | ✓ |
 | 5 | Slipknot – Before I Forget | RB3 on-disc | [265 · Slipknot](https://www.youtube.com/watch?v=UXcB1X9G1Uo) | 2 | 267 · 36987821 | ✓ |
-| 6 | Lynyrd Skynyrd – Free Bird | RB legacy catalog | [551 · Lynyrd Skynyrd](https://www.youtube.com/watch?v=0LwcvjNJTuM) "(Audio)"; album-master candidates 548–559 s | 8 | 559 · 17954434 | ⚠ verify |
-| 7 | Queen – Bohemian Rhapsody | RB legacy catalog | [355 · Queen Official](https://www.youtube.com/watch?v=0TF3hFevWE8) | 4 | 351 · 36902193 | ✓ |
+| 6 | Lynyrd Skynyrd – Free Bird | RB legacy catalog | [551 · Lynyrd Skynyrd](https://www.youtube.com/watch?v=0LwcvjNJTuM) "(Audio)"; album-master candidates 548–559 s | 8 | 559 · 17954434 | ⚠ verify — **CON staged ✓ (v0.1.46+), official chart extracted (guitar Expert 2512, solo-heavy 134 forced HOPOs); needs mp3 + lrc** |
+| 7 | Queen – Bohemian Rhapsody | RB legacy catalog | [355 · Queen Official](https://www.youtube.com/watch?v=0TF3hFevWE8) | 4 | 351 · 36902193 | ✓ — **CON staged ✓ (v0.1.46+), official chart extracted (guitar Expert 336, vocals sparse); needs mp3 + lrc** |
 | 8 | The Police – Truth Hits Everybody | RB TP Vol 2 | [175 · The Police](https://www.youtube.com/watch?v=ZTBdJei9gB8) "Remastered 2003" (LRC re-fetched 204→175; the old one was a live cut) | 0 | 175 · 35008512 | ✓ |
 | 9 | Blink-182 – Dammit | RB legacy catalog | [166 · blink-182](https://www.youtube.com/watch?v=xoLE2yEvuPM) (LRC re-fetched 186→166) | 0 | 166 · 35280622 | ✓ |
 | 10 | Sublime – Santeria | RB legacy catalog | [196 · Sublime](https://www.youtube.com/watch?v=AEYN5w4T_aM) "Official Music Video" (+13 s video intro; album audio is the LRC's 183 s) | 13 | 183 · 36952503 | ⚠ verify |
@@ -134,6 +134,17 @@ Copyright: same rules as everywhere — CONs/mp3s/LRCs/tabs stay in git-ignored
 folders (`input/rockbanddlc/`, `tabs/`); only measurements and code are
 committed. This page stores LINKS and metadata only, never song content.
 
+
+## Songsterr tab DATA is not openly reachable (v0.1.50 finding)
+
+The Songsterr *player* renders the full tab, so it looks scrapable — it is
+not, by design: the tab model is fetched through internal revision APIs
+(`/api/meta/{songId}/{revisionId}` + per-track parts served from their CDN
+keyed by track hash, loaded by their minified app chunk `loadPartsData`).
+The open APIs are the search endpoint and the gated GPX download. A scraper
+would have to reverse-engineer their private player protocol (fragile,
+against their ToS). **The practical route stays: view the tab free in the
+player and provide the tab via Route A/B below.**
 
 ## Tab ingest guide — how to feed a tab to the pipeline (v0.1.49)
 
