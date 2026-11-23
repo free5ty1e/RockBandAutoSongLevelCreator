@@ -145,6 +145,30 @@ Guitar Pro tabs carry frets/durations/technique — the fix.
       and Bohemian Rhapsody (multi-section vocal phrasing) are the
       highest-value additions; the CONs need fetching
 
+## Phase H — the third playtest's asks (v0.1.50-51)
+- [x] H1. LRCs auto-downloaded for Free Bird + Bohemian Rhapsody (lrclib;
+      the BH record's own sung-Arabic lines are legit, not debris)
+- [x] H2. Local tabs copied into both song folders + converted to
+      reference_track.json (Free Bird: 1543 guitar + 1949 bass notes;
+      BohRhap: guitar-sparse 64 + keys 1455 + drums 456 — the BH tab's
+      guitar track is thin)
+- [x] H3. Both songs run END-TO-END with the hybrid: Free Bird 1634 lanes
+      corrected + 848 notes recovered (lyrics audit 1.000); BohRhap lyrics
+      audit 0.970 PASS
+- [x] H4. **LYRIC-SHIFT MECHANISM #2 found and fixed**: timestamp-less
+      WhisperX word segments (the sung Arabic) sorted to position 0 and
+      shifted every pairing — dropped BEFORE the dedup now
+- [x] H5. Non-Latin lyric mojibake fixed (NFKD transliteration; the audit
+      normalizes both streams)
+- [x] H6. `--auto-lrc` + the web UI checkbox (auto-download lyrics when
+      not uploaded)
+- [x] H7. Songsterr data access investigated and closed (internal revision
+      APIs; documented in the KB) — the auto-scrape checkbox targets the
+      SEARCH stage only; tab content needs Route A/B
+- [ ] H8. Cosmic Love anchor-locked tempo re-fit — OPEN (top engine item)
+- [ ] H9. ORS guitar tab ingest (the Songsterr view link works; Route A/B)
+- [ ] E3/E4 — solo marker timing, BW melody-vs-chords — still open
+
 ## Commit log (append per commit)
 - `Phase B: Tier-0 GP ingest + tab-audio sync + hybrid charting (Mode B)`
 - `v0.1.45: strum-backbone windowed normalization ...` (marathon main)
@@ -190,6 +214,30 @@ Guitar Pro tabs carry frets/durations/technique — the fix.
 - [ ] Tier-2 recommendation: Free Bird (solo-heavy — trains solo regions)
       and Bohemian Rhapsody (multi-section vocal phrasing) are the
       highest-value additions; the CONs need fetching
+
+## Phase H — the third playtest's asks (v0.1.50-51)
+- [x] H1. LRCs auto-downloaded for Free Bird + Bohemian Rhapsody (lrclib;
+      the BH record's own sung-Arabic lines are legit, not debris)
+- [x] H2. Local tabs copied into both song folders + converted to
+      reference_track.json (Free Bird: 1543 guitar + 1949 bass notes;
+      BohRhap: guitar-sparse 64 + keys 1455 + drums 456 — the BH tab's
+      guitar track is thin)
+- [x] H3. Both songs run END-TO-END with the hybrid: Free Bird 1634 lanes
+      corrected + 848 notes recovered (lyrics audit 1.000); BohRhap lyrics
+      audit 0.970 PASS
+- [x] H4. **LYRIC-SHIFT MECHANISM #2 found and fixed**: timestamp-less
+      WhisperX word segments (the sung Arabic) sorted to position 0 and
+      shifted every pairing — dropped BEFORE the dedup now
+- [x] H5. Non-Latin lyric mojibake fixed (NFKD transliteration; the audit
+      normalizes both streams)
+- [x] H6. `--auto-lrc` + the web UI checkbox (auto-download lyrics when
+      not uploaded)
+- [x] H7. Songsterr data access investigated and closed (internal revision
+      APIs; documented in the KB) — the auto-scrape checkbox targets the
+      SEARCH stage only; tab content needs Route A/B
+- [ ] H8. Cosmic Love anchor-locked tempo re-fit — OPEN (top engine item)
+- [ ] H9. ORS guitar tab ingest (the Songsterr view link works; Route A/B)
+- [ ] E3/E4 — solo marker timing, BW melody-vs-chords — still open
 
 ## Commit log (append per commit)
 - `Phase B: Tier-0 GP ingest + tab-audio sync + hybrid charting (Mode B)`
