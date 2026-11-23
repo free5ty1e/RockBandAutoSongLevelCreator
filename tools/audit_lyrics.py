@@ -126,8 +126,13 @@ def audit(output_words: list[str], input_words: list[str]) -> dict:
     # Split events ("bri"+"an" for "brian") do not affect it, while scrambled
     # piece order ("bri wi lson an" vs "brian wilson") and garbled fragments
     # ("meb") do — exactly the failure modes that matter on the lyric bar.
-    char_stream_out = "".join(reconciled).replace("'", "")
-    char_stream_in = "".join(input_words).replace("'", "")
+    import unicodedata
+    def _latin_stream(words):
+        s = "".join(words).replace("'", "")
+        s = unicodedata.normalize("NFKD", s)
+        return "".join(c for c in s if not unicodedata.combining(c) and ord(c) < 128)
+    char_stream_out = _latin_stream(reconciled)
+    char_stream_in = _latin_stream(input_words)
     ratio = difflib.SequenceMatcher(None, char_stream_in,
                                     char_stream_out).ratio()
     word_ratio = difflib.SequenceMatcher(None, input_words, reconciled).ratio()
