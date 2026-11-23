@@ -34,6 +34,7 @@ def _generate_ps4_pkg_id(artist: str, title: str, custom_id: str | None = None) 
 @click.option('--year', type=int, default=None, help='Release year')
 @click.option('--genre', default=None, help='Song genre')
 @click.option('--lyrics', type=click.Path(exists=True), default=None, help='Path to LRC file')
+@click.option('--auto-lrc', 'auto_lrc', is_flag=True, default=False, help='When no --lyrics is supplied, auto-download synced lyrics from lrclib.net using artist+title (writes <output>/auto.lrc). Requires artist and title.')
 @click.option('--output-dir', default='./output', type=click.Path(), help='Output directory')
 @click.option('--skip-separation', is_flag=True, help='Skip Demucs separation and use existing stems')
 @click.option('--separator', type=click.Choice(['htdemucs_ft', 'htdemucs', 'htdemucs_6s', 'spleeter:5stems'], case_sensitive=False), default='htdemucs_6s', show_default=True, help='Stem separator model. htdemucs_6s (DEFAULT): single model, 6 stems (drums/bass/other/vocals/guitar/piano) — splits guitar out of "other" and adds a piano stem; this is the configuration the pipeline has been validated against (dedicated guitar stem drives the guitar chart; piano quality reportedly poor, see llm-wiki-kb/piano_keyboard_separation.md). htdemucs_ft: full Demucs ensemble, 4 stems (drums/bass/other/vocals), best separation quality, ~16 min on 8 GB CPU. htdemucs: stock single model, 4 stems, fast (~1 min), lower quality. spleeter:5stems: Spleeter model, 5 stems (vocals/piano/drums/bass/other), separate piano stem. Note: only htdemucs_ft supports --ft-shifts/--ft-strip-seconds/--ft-segment/--ft-overlap.')
@@ -55,7 +56,7 @@ def _generate_ps4_pkg_id(artist: str, title: str, custom_id: str | None = None) 
 @click.option('--guitar-tab', 'guitar_tabs', type=click.Path(exists=True), multiple=True, help='Path to a user-supplied reference tab (GuitarPro .gp3/.gp4/.gp5/.gpx, MIDI .mid, or plain ASCII tab) — may be repeated; staged under <output>/reference_tabs/ for the charting-accuracy work (Tier 0).')
 @click.option('--package-con-dir', type=click.Path(exists=True, file_okay=False, dir_okay=True), default=None, help='Package all .con files in this directory into a single PS4 PKG installer (batch packaging mode)')
 @click.option('--ps4-pkg-id', type=str, default=None, help='Optional 16-char PS4 Content ID for the PKG (auto-generated from artist+title if omitted)')
-def main(audio_file, artist, title, year, genre, lyrics, output_dir, skip_separation, separator, use_ft_stems, ft_shifts, ft_strip_seconds, ft_segment, ft_overlap, skip_tempo_detection, skip_vocals, skip_mogg, album_art, build_pkg, build_clone_hero, generate_freestyle_vocals, freestyle_drums, guitar_solo_charting, fetch_tabs, guitar_tabs, package_con_dir, ps4_pkg_id):
+def main(audio_file, artist, title, year, genre, lyrics, auto_lrc, output_dir, skip_separation, separator, use_ft_stems, ft_shifts, ft_strip_seconds, ft_segment, ft_overlap, skip_tempo_detection, skip_vocals, skip_mogg, album_art, build_pkg, build_clone_hero, generate_freestyle_vocals, freestyle_drums, guitar_solo_charting, fetch_tabs, guitar_tabs, package_con_dir, ps4_pkg_id):
     # Batch packaging mode: package all .con files in a directory into a single PS4 PKG
     if package_con_dir:
         click.echo(f"Batch packaging mode: packaging all .con files in {package_con_dir}")
@@ -85,6 +86,23 @@ def main(audio_file, artist, title, year, genre, lyrics, output_dir, skip_separa
         # engine would read this user error as a successful build.
         sys.exit(1)
 
+    # --auto-lrc: when no LRC was supplied, fetch synced lyrics from
+    # lrclib.net (the web UI's "Auto-download lyrics" checkbox). The fetched
+    # file becomes the lyrics input for this run and is kept in the output
+    # folder for reuse/review.
+    if lyrics is None and auto_lrc and artist and title:
+        from autorb.reference import lrc_fetch
+        out_path = Path(output_dir)
+        auto_path = out_path / "auto.lrc"
+        click.echo("Auto-downloading synced lyrics from lrclib.net...")
+        got = lrc_fetch.fetch_and_write(artist, title, auto_path)
+        if got:
+            lyrics = str(got)
+            click.echo(f"  Lyrics fetched: {got} (pass it as --lyrics to reuse)")
+        else:
+            click.echo("  Warning: no synced lyrics found on lrclib — "
+                       "continuing with WhisperX transcription.", err=True)
+
     click.echo(f"Starting AutoRB Pipeline for: {artist} - {title}")
     
     device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -99,6 +117,22 @@ def main(audio_file, artist, title, year, genre, lyrics, output_dir, skip_separa
     
     out_path = Path(output_dir)
     stems_dir = out_path / "stems"
+
+    # --auto-lrc: when no LRC was supplied, fetch synced lyrics from
+    # lrclib.net (the web UI's "Auto-download lyrics" checkbox). The fetched
+    # file becomes the lyrics input for this run and is kept in the output
+    # folder for reuse/review.
+    if lyrics is None and auto_lrc and artist and title:
+        from autorb.reference import lrc_fetch
+        auto_path = out_path / "auto.lrc"
+        click.echo("Auto-downloading synced lyrics from lrclib.net...")
+        got = lrc_fetch.fetch_and_write(artist, title, auto_path)
+        if got:
+            lyrics = str(got)
+            click.echo(f"  Lyrics fetched: {got} (pass it as --lyrics to reuse)")
+        else:
+            click.echo("  Warning: no synced lyrics found on lrclib — "
+                       "continuing with WhisperX transcription.", err=True)
 
     if skip_separation:
         click.echo("\n[1/5] Skipping Demucs separation. Loading existing stems...")

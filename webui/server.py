@@ -272,7 +272,7 @@ def _normalize_options(raw: dict) -> dict:
     opts["ft_overlap"] = num("ft_overlap", float, 0.25, 0.0, 0.75)
 
     for flag in ("build_pkg", "build_clone_hero", "generate_freestyle_vocals",
-                 "freestyle_drums", "guitar_solo_charting"):
+                 "freestyle_drums", "guitar_solo_charting", "auto_lrc"):
         opts[flag] = bool(raw.get(flag))
 
     # Tab search gate (charting-accuracy Tier 1): the web fetch is opt-in AND

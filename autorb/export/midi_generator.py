@@ -712,8 +712,19 @@ def generate_vocal_midi(synced_json_path: str | Path, output_dir: Path, song_id:
         vocal_events.extend(b"\x90" + bytes([pitch, 100]))
 
         if lyric:
-            lyric_bytes = lyric.encode('utf-8')
-            vocal_events.extend(b"\x00\xFF\x05" + bytes([len(lyric_bytes)]) + lyric_bytes)
+            # RB lyric meta events render as Latin-1 in Clone Hero — UTF-8
+            # bytes for non-Latin text (e.g. Bohemian Rhapsody's sung
+            # "Bismillah" Arabic) display as mojibake. Transliterate: NFKD
+            # strips combining diacritics; remaining non-ASCII characters are
+            # dropped; an empty result emits no lyric event (the note plays
+            # bare and the previous word holds).
+            import unicodedata as _ud
+            latin = _ud.normalize("NFKD", lyric)
+            latin = "".join(c for c in latin if not _ud.combining(c))
+            latin = "".join(c if ord(c) < 128 else "" for c in latin).strip()
+            if latin:
+                lyric_bytes = latin.encode("latin-1", errors="replace")
+                vocal_events.extend(b"\x00\xFF\x05" + bytes([len(lyric_bytes)]) + lyric_bytes)
 
         vocal_events.extend(encode_varlen(duration))
         vocal_events.extend(b"\x80" + bytes([pitch, 0]))

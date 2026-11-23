@@ -21,7 +21,7 @@ from .tab_fetch import (
     run_tab_fetch_stage,
     search_songsterr,
 )
-from . import sync, hybrid
+from . import sync, hybrid, lrc_fetch
 
 __all__ = [
     "TabCandidate",
@@ -31,4 +31,5 @@ __all__ = [
     "search_songsterr",
     "sync",
     "hybrid",
+    "lrc_fetch",
 ]

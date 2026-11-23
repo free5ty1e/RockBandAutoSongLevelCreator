@@ -753,7 +753,23 @@ def sync_lyrics_to_beats(beats_data, lyrics_data, vocals_stem=None, lrc_path=Non
     ``lrc_path`` (optional) is the path to the LRC file for syllable-level timing.
     """
     beat_times = beats_data.get("beat_times", [])
-    word_segments = _dedup_consecutive_words(lyrics_data.get("word_segments", []))
+    # WhisperX emits some words WITHOUT timestamps (measured: the Arabic
+    # "Bismillah" words in Bohemian Rhapsody's operatic section arrive as
+    # {"word": ...} with no start/end). They MUST be dropped BEFORE the dedup:
+    # the dedup sorts by start (missing key -> 0.0, so they land FIRST) and
+    # assigns _orig_index markers — keeping them shifts every subsequent
+    # word's cache mapping by the count of timestamp-less segments. They
+    # cannot be charted (no timing).
+    _raw_segments = lyrics_data.get("word_segments", [])
+    _no_time = [s for s in _raw_segments
+                if s.get("start") is None and s.get("time") is None]
+    if _no_time:
+        print(f"Dropping {len(_no_time)} word segment(s) with no timestamp "
+              f"({', '.join(repr(s.get('word')) for s in _no_time[:5])}...) — "
+              f"WhisperX could not align them.")
+    word_segments = _dedup_consecutive_words(
+        [s for s in _raw_segments
+         if s.get("start") is not None or s.get("time") is not None])
     note_events = lyrics_data.get("note_events", [])
     alignment_result = lyrics_data.get("alignment_result", {})
     

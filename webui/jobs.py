@@ -256,6 +256,8 @@ def build_cli_command(job: Job, repo_root: Path) -> list[str]:
         args.append("--guitar-solo-charting")
     if opts.get("fetch_tabs"):
         args.append("--fetch-tabs")
+    if opts.get("auto_lrc"):
+        args.append("--auto-lrc")
 
     return args
 

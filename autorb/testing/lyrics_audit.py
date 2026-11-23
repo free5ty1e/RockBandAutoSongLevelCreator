@@ -88,8 +88,17 @@ def run_lyrics_audit(val_midi: Path, lrc_path: Path, json_out: Path) -> dict:
     out_words = midi_lyric_words(val_midi)
     vocab = set(in_words)
     reconciled = _reconcile_pieces(out_words, vocab)
-    ratio = difflib.SequenceMatcher(None, "".join(in_words).replace("'", ""),
-                                    "".join(reconciled).replace("'", "")).ratio()
+    # character-stream comparison, Latin-normalized on BOTH sides (the chart
+    # transliterates non-Latin lyric events — v0.1.50 — so the audit must
+    # normalize the input stream identically or every non-Latin syllable
+    # counts as a mismatch)
+    import unicodedata
+    def _latin_stream(words):
+        s = "".join(words).replace("'", "")
+        s = unicodedata.normalize("NFKD", s)
+        return "".join(c for c in s if not unicodedata.combining(c) and ord(c) < 128)
+    ratio = difflib.SequenceMatcher(None, _latin_stream(in_words),
+                                    _latin_stream(reconciled)).ratio()
     fragments = [w for w in reconciled if w not in vocab and len(w) > 2]
     missing = [w for w in in_words if w not in set(reconciled)]
     result = {
