@@ -32,6 +32,11 @@ ONSET_SEARCH_BEFORE = 1.50  # max seconds before the WhisperX start to look.
 ONSET_SEARCH_AFTER = 0.05    # max seconds after it (WhisperX is rarely early)
 ONSET_MAX_SHIFT = 0.30       # never snap more than this far (BP fallback only)
 ONSET_SNAP_EARLY_MIN = 0.03  # only snap when WhisperX is at least this late
+EARLY_WORD_SEARCH = 0.60     # the early-word rule hunts the audible run this
+                             # far ahead of the WhisperX start
+EARLY_WORD_QUIET = 0.15      # only move when the word start is this deep in
+                             # vocal silence (else the placement is fine)
+EARLY_WORD_MAX_SHIFT = 0.45  # never move a word further than this
 MIN_WORD_GAP = 0.02          # keep words from collapsing onto each other
 MIN_WORD_SEP = 0.08          # minimum separation between consecutive charted
                              # starts (avoids zero-length notes when "I hit"
@@ -159,7 +164,19 @@ def _detect_vocal_onsets(vocals_stem):
         return onset_times
 
 
-def _refine_word_timing(segment, note_events, prev_sung_end, vocal_onsets=None):
+def _audio_noise_floor(audio_rms):
+    """The relative vocal-silence floor for a stem's RMS envelope (the same
+    notion _detect_vocal_onsets uses: a low percentile of the envelope)."""
+    import numpy as _np
+    r = _np.asarray(audio_rms)
+    r = r[r > 0]
+    if len(r) == 0:
+        return 0.0
+    return float(_np.percentile(r, 10))
+
+
+def _refine_word_timing(segment, note_events, prev_sung_end, vocal_onsets=None,
+                        audio_signals=None):
     """Returns ``(start, end)`` for one word, snapped to the real sung onset.
 
     ``prev_sung_end`` is the FLOOR for candidate onsets: any onset before it
@@ -191,9 +208,20 @@ def _refine_word_timing(segment, note_events, prev_sung_end, vocal_onsets=None):
         # timestamp is only a suggestion), but unrelated earlier attacks from the
         # previous phrase (e.g. 0.50 when the attack is 1.00) stay out of range
         # because we take the nearest, not the earliest, candidate.
+        # v0.1.52: the snap shift is CAPPED at ONSET_MAX_SHIFT. The wide
+        # ONSET_SEARCH_BEFORE window exists to absorb whole-phrase LRC
+        # offsets, but in sparse-onset passages (soft/legato stretches where
+        # the detector finds few attacks — measured on Cosmic Love's final
+        # third: nearest onset 1.5+s stale) the latest-at-or-before rule yanks
+        # successive words onto the SAME stale onset — the progressive
+        # "lyrics ahead of the audio" clustering the user heard. A word whose
+        # true attack is more than ONSET_MAX_SHIFT before its WhisperX start
+        # keeps its (imperfect) WhisperX time instead of jumping to an
+        # unrelated stale onset.
         early_candidates = [
             o for o in vocal_onsets
             if start_time - ONSET_SEARCH_BEFORE <= o <= start_time + ONSET_SEARCH_AFTER
+            and start_time - o <= ONSET_MAX_SHIFT
             and o >= prev_sung_end - MIN_WORD_GAP
         ]
         if early_candidates:
@@ -216,6 +244,30 @@ def _refine_word_timing(segment, note_events, prev_sung_end, vocal_onsets=None):
                 best_start = note_start
                 if note_end > note_start:
                     end_time = max(end_time, note_end)
+
+    # v0.1.52 EARLY-word rule (the mirror of the audio-END rule): when the
+    # word's start sits in vocal SILENCE with the audible run beginning later,
+    # the start is early (WhisperX compresses soft/legato passages — measured
+    # on Cosmic Love: charted −56→−296 ms in the sparse final third). Move the
+    # start forward to the run's energy rise, capped at EARLY_WORD_MAX_SHIFT.
+    # Plosives are safe: the run is RMS-based (a plosive consonant HAS energy),
+    # not pyin-voiced-only.
+    if audio_signals and best_start == start_time:
+        (a_times, a_rms, a_floor) = audio_signals
+        import numpy as _np
+        i0 = int(_np.searchsorted(a_times, start_time - 0.05))
+        i1 = int(_np.searchsorted(a_times, start_time + EARLY_WORD_SEARCH))
+        if i1 > i0 and i0 < len(a_rms):
+            seg_rms = a_rms[i0:i1]
+            thr = a_floor * 1.6
+            active = seg_rms >= thr
+            if seg_rms[0] < thr and active.any():
+                first_active = int(_np.argmax(active))
+                run_start = float(a_times[i0 + first_active])
+                shift = run_start - start_time
+                if EARLY_WORD_QUIET <= shift <= EARLY_WORD_MAX_SHIFT:
+                    best_start = run_start - 0.02  # small lead-in
+                    start_time = best_start
 
     # Extend the end across notes that BEGIN inside this word's own span
     # (multi-syllable words produce several notes). Notes that start after the
@@ -811,8 +863,12 @@ def sync_lyrics_to_beats(beats_data, lyrics_data, vocals_stem=None, lrc_path=Non
     prev_true_start = float("-inf")
     for segment in sorted(word_segments, key=lambda s: s.get("start", s.get("time", 0.0))):
         word = segment["word"]
+        _audio_signals = None
+        if audio_times is not None and audio_rms is not None:
+            _audio_signals = (audio_times, audio_rms, _audio_noise_floor(audio_rms))
         start_time, _ = _refine_word_timing(segment, note_events,
-                                            prev_true_start, vocal_onsets)
+                                            prev_true_start, vocal_onsets,
+                                            audio_signals=_audio_signals)
         # Enforce a minimum separation so "I hit" (one shared sung attack) still
         # yields two non-zero-length notes instead of overlapping at one onset.
         start_time = max(start_time, prev_true_start + MIN_WORD_SEP)
