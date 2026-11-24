@@ -327,13 +327,27 @@ def _write_sine_wav(path, segments, sr=22050):
 
 
 def test_vocal_onsets_snap_large_lrc_offset():
-    """A word whose WhisperX/LRC start is far late (0.7s) still snaps to the
-    true vocal-stem attack — the LRC timestamp is only a suggestion."""
+    """A word whose WhisperX/LRC start is moderately late (0.25s, within the
+    snap cap) still snaps to the true vocal-stem attack. v0.1.52: the snap
+    shift is CAPPED at ONSET_MAX_SHIFT (0.30s) — the old uncapped 1.5s
+    look-back yanked words onto stale onsets in sparse-onset passages (the
+    Cosmic Love clustering)."""
     seg = {"start": 2.00, "end": 2.50, "word": "w"}
-    onsets = [1.30]  # true attack 0.70s before the late WhisperX boundary
-    start, _ = _refine_word_timing(seg, [[1.35, 2.00, 60]], float("-inf"), onsets)
-    assert start == pytest.approx(1.30), (
-        f"large LRC offset must snap to true attack 1.30, got {start}"
+    onsets = [1.75]  # true attack 0.25s before the WhisperX boundary
+    start, _ = _refine_word_timing(seg, [[1.80, 2.00, 60]], float("-inf"), onsets)
+    assert start == pytest.approx(1.75), (
+        f"moderate LRC offset must snap to true attack 1.75, got {start}"
+    )
+
+
+def test_vocal_onsets_snap_does_not_yank_across_long_gaps():
+    """v0.1.52: a word whose nearest onset is FAR outside the snap cap keeps
+    its WhisperX time instead of jumping to an unrelated stale onset."""
+    seg = {"start": 2.00, "end": 2.50, "word": "w"}
+    onsets = [0.60]  # 1.4s stale — beyond the cap
+    start, _ = _refine_word_timing(seg, [[2.05, 2.50, 60]], float("-inf"), onsets)
+    assert start == pytest.approx(2.00), (
+        f"a far-stale onset must not yank the word, got {start}"
     )
 
 
