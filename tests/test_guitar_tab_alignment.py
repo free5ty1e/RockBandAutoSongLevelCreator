@@ -142,4 +142,7 @@ E|-------------|
     # first column: D=2, A=3, E not played -> root = A3 freq (55Hz? no: A string open=45, +3 fret=48)
     c0 = cols[0]
     assert c0["root_midi"] == 48  # A3 (A string fret 3)
-    assert set(c0["strings"].keys()) == {"e", "B", "G", "D", "A", "E"}
+    # v0.1.53: the section-based parser only includes strings that HAVE a
+    # fret in this column — the un-played low-E line is omitted (correct:
+    # the strings dict = "which strings are played in this strum")
+    assert set(c0["strings"].keys()) == {"e", "B", "G", "D", "A"}
