@@ -42,67 +42,93 @@ def _line_to_string(line: str) -> str:
 def parse_tab(text: str) -> list:
     """Parse ASCII tab text into a list of strum columns.
 
+    Section-based, column-position-exact (v0.1.53): the text is split into
+    sections (blank-line-separated blocks of 6 string lines); within each
+    section, frets from the 6 strings at the same character offset form one
+    strum column. Handles both bar-start and bar-end pipe conventions.
+
     Returns a list of {"index", "strings", "midi_pitches", "root_midi"}.
     """
-    lines = [l for l in text.splitlines() if l.strip()]
-    string_columns = {}   # string_name -> list of frets (one per column)
+    STRING_ORDER = ["e", "B", "G", "D", "A", "E"]  # top-to-bottom in ASCII
+    OPEN_MIDI = {"E": 40, "A": 45, "D": 50, "G": 55, "B": 59, "e": 64}
+    STRING_RE = {s: re.compile(r"^" + s + r"[-|]") for s in STRING_ORDER}
+
+    lines = text.splitlines()
+    # find sections: consecutive runs of string lines
+    sections = []  # each = {sname: (line_text, label_width)}
+    current = {}
     for line in lines:
-        sname = _line_to_string(line)
-        if sname is None:
-            continue
-        # Take the body between the first '|' (or the whole line if no bar).
-        if "|" in line:
-            body = line.split("|")[1]
+        matched = None
+        for s in STRING_ORDER:
+            if STRING_RE[s].match(line):
+                matched = s
+                break
+        if matched:
+            current[matched] = line
         else:
-            # strip the leading string label then the rest is the tab body
-            body = line[len(sname):]
-        toks = _FRET_PATTERN.findall(body)
-        string_columns[sname] = toks
+            if len(current) >= 3:  # a real section has ≥3 string lines
+                sections.append(current)
+            current = {}
+    if len(current) >= 3:
+        sections.append(current)
 
-    # Determine the column count as the MAX across the real strings (a fully
-    # un-played low-E line has 0 fret tokens but still spans the same columns).
-    # Ignore strings with 0 tokens (un-played lines) when computing width.
-    played = {k: v for k, v in string_columns.items() if v}
-    lengths = [len(v) for v in played.values()] if played else []
-    n = max(lengths) if lengths else 0
-    if n == 0:
-        return []
+    result = []
+    idx = 0
+    for section in sections:
+        # strip each line's string label → the fret body (same width across strings)
+        bodies = {}
+        for s, line in section.items():
+            # find where the notation starts (after the label and any dashes/pipes)
+            body_start = len(s)
+            bodies[s] = line[body_start:]
 
-    if not string_columns:
-        return []
+        # the notation width = the longest body
+        width = max(len(b) for b in bodies.values())
 
-    columns = []
-    # Build each column: for each string in low->high order
-    for c in range(n):
-        strings = {}
-        midis = []
-        for sname in STRINGS_LOW_TO_HIGH:  # low->high
-            if sname not in string_columns:
+        # extract frets at each character column
+        # a "column" = a position where at least one string has a fret digit
+        col_frets = {}  # col_idx -> {sname: (fret, midi)}
+        for s in STRING_ORDER:
+            if s not in bodies:
                 continue
-            tok = string_columns[sname][c] if c < len(string_columns[sname]) else None
-            if tok is None:
-                strings[sname] = None
-                continue
-            if tok.lower() == "x":
-                strings[sname] = -1  # muted
-                continue
-            fret = int(tok)
-            strings[sname] = fret
-            if fret >= 0:
-                midis.append(OPEN_MIDI[sname] + fret)
-        root = min(midis) if midis else None
-        columns.append({
-            "index": c,
-            "strings": strings,
-            "midi_pitches": sorted(midis),
-            "root_midi": root,
-        })
-    return columns
+            body = bodies[s]
+            i = 0
+            while i < len(body):
+                if body[i].isdigit():
+                    # read the full number (may be 2 digits: 11, 22...)
+                    j = i
+                    while j < len(body) and body[j].isdigit():
+                        j += 1
+                    fret = int(body[i:j])
+                    midi = OPEN_MIDI[s] + fret
+                    # the column = the START position of the fret number
+                    col = i
+                    if col not in col_frets:
+                        col_frets[col] = {}
+                    col_frets[col][s] = (fret, midi)
+                    i = j
+                else:
+                    i += 1
 
+        # merge columns that are within 2 chars (multi-digit frets offset
+        # the columns for higher strings)
+        sorted_cols = sorted(col_frets.items())
+        merged = []
+        for col, frets in sorted_cols:
+            if merged and col - merged[-1][0] <= 2:
+                merged[-1][1].update(frets)
+            else:
+                merged.append((col, dict(frets)))
 
-if __name__ == "__main__":
-    import sys, json
-    text = Path(sys.argv[1]).read_text()
-    cols = parse_tab(text)
-    print(json.dumps(cols, indent=2))
-    print(f"... {len(cols)} columns (strums)")
+        for col, frets in merged:
+            strings = {s: f for s, (f, _) in frets.items()}
+            midis = sorted(m for _, m in frets.values())
+            root = midis[0] if midis else 0
+            result.append({
+                "index": idx,
+                "strings": strings,
+                "midi_pitches": midis,
+                "root_midi": root,
+            })
+            idx += 1
+    return result
