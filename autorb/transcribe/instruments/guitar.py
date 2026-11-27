@@ -650,6 +650,31 @@ def _transcribe_guitar_rhythm(
     # heuristic.
     solos = solo_regions if solo_regions else _detect_solo_sections(notes, tempo_map)
     bre = _detect_bre_section(notes, song_end)
+
+    # v0.1.54 FORCED LANE WALK (the user's #1 playtest complaint):
+    # "every pitch change should be accompanied by a charted note change."
+    # The rank-spread mapping resolves 91% of pitch changes; the remaining 9%
+    # (adjacent levels mapping to the same lane) produce the "same chord
+    # repeated while the audio changes" dissonance. Walk the strum sequence:
+    # when the root changes but the lane stays the same, force a ±1 lane
+    # change in the pitch-change direction, with wraparound (mod 5).
+    _prev_lane = None
+    _prev_root = None
+    for _en in notes:
+        _root = getattr(_en, "root", None)
+        _lanes = getattr(_en, "lanes", None)
+        if _root is None or _lanes is None:
+            continue
+        if _prev_lane is not None and _prev_root is not None:
+            if abs(_root - _prev_root) >= 1.0 and _lanes[0] == _prev_lane:
+                direction = 1 if _root > _prev_root else -1
+                new_lane = (_lanes[0] + direction) % 5
+                _en["lanes"] = [new_lane] if len(_lanes) == 1 else sorted(
+                    [new_lane] + [(l + direction) % 5 for l in _lanes[1:]])
+                _en["lanes"] = sorted(set(_en["lanes"]))
+        _prev_lane = _en["lanes"][0]
+        _prev_root = _root
+
     return InstrumentChart(
         notes=notes,
         tempo_map=tempo_map,
