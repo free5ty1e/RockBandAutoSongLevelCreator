@@ -282,6 +282,9 @@ def _normalize_options(raw: dict) -> dict:
         raise JobError("fetch_tabs requires the tab-copyright disclaimer "
                        "acknowledgement (tabs_disclaimer_ack)")
     opts["fetch_tabs"] = bool(raw.get("fetch_tabs"))
+    # v0.1.54: auto_lrc defaults to TRUE — every new batch gets it without
+    # the user having to know it exists. It just fills in a missing .lrc.
+    opts["auto_lrc"] = bool(raw.get("auto_lrc", True))
 
     return opts
 
