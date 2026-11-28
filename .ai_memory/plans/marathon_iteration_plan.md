@@ -169,6 +169,15 @@ Guitar Pro tabs carry frets/durations/technique — the fix.
 - [ ] H9. ORS guitar tab ingest (the Songsterr view link works; Route A/B)
 - [ ] E3/E4 — solo marker timing, BW melody-vs-chords — still open
 
+## Phase I — the user's next-cycle requests (v0.1.55+)
+- [ ] I1. **Batch item Edit button**: per-song Edit in the loaded batch list
+      (loads options back into the main form); Save-to-Batch gains
+      overwrite-vs-new handling; batch list shows per-song options at a glance
+- [ ] I2. **Anchor-locked tempo re-fit** (the Cosmic Love/legato drift —
+      designed, needs careful implementation)
+- [ ] I3. **ORS guitar tab ingest** (the Songsterr view link works; Route A/B)
+- [ ] E3/E4. Solo marker timing, BW melody-vs-chords — still open
+
 ## Commit log (append per commit)
 - `Phase B: Tier-0 GP ingest + tab-audio sync + hybrid charting (Mode B)`
 - `v0.1.45: strum-backbone windowed normalization ...` (marathon main)
@@ -238,6 +247,15 @@ Guitar Pro tabs carry frets/durations/technique — the fix.
 - [ ] H8. Cosmic Love anchor-locked tempo re-fit — OPEN (top engine item)
 - [ ] H9. ORS guitar tab ingest (the Songsterr view link works; Route A/B)
 - [ ] E3/E4 — solo marker timing, BW melody-vs-chords — still open
+
+## Phase I — the user's next-cycle requests (v0.1.55+)
+- [ ] I1. **Batch item Edit button**: per-song Edit in the loaded batch list
+      (loads options back into the main form); Save-to-Batch gains
+      overwrite-vs-new handling; batch list shows per-song options at a glance
+- [ ] I2. **Anchor-locked tempo re-fit** (the Cosmic Love/legato drift —
+      designed, needs careful implementation)
+- [ ] I3. **ORS guitar tab ingest** (the Songsterr view link works; Route A/B)
+- [ ] E3/E4. Solo marker timing, BW melody-vs-chords — still open
 
 ## Commit log (append per commit)
 - `Phase B: Tier-0 GP ingest + tab-audio sync + hybrid charting (Mode B)`
